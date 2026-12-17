@@ -442,5 +442,31 @@ if (want('vuln')) {
   ok(r.status === 200 && r.data.windows && !r.data.nvd_key_set, 'sources rétablies, clé NVD effacée', r.data)
 }
 
+// ---------------------------------------------------------------- Séquestre BitLocker / FileVault
+// (l'enregistrement et le chiffrement des clés : test Go TestReportEscrowAndRetire, base réelle)
+if (want('keys')) {
+  const WIN = '22222222-2222-2222-2222-222222222222'
+  const DEB = '11111111-1111-1111-1111-111111111111'
+  r = await admin('GET', `/api/machines/${WIN}/diskkeys`)
+  ok(r.status === 200 && Array.isArray(r.data.keys) && Array.isArray(r.data.volumes), 'état du chiffrement (sans clé)', r.data)
+  ok(!JSON.stringify(r.data).includes('password'), 'aucune valeur de clé dans l’état', r.data)
+  r = await admin('POST', `/api/machines/${WIN}/diskkeys/00000000-0000-0000-0000-000000000000/reveal`, {})
+  ok(r.status === 404, 'clé inconnue : 404', r.status)
+  r = await admin('POST', `/api/machines/${DEB}/diskkeys/enable`, {})
+  ok(r.status === 400, 'activation refusée sous Linux', r.data)
+  r = await admin('POST', `/api/machines/${WIN}/diskkeys/enable`, {})
+  ok(r.status === 200 && r.data.job_id, 'activation BitLocker : job créé', r.data)
+  const job = r.data.job_id
+  ok((await sql(`SELECT module || '/' || action FROM jobs WHERE id='${job}';`)) === 'diskkeys/enable', 'job diskkeys/enable', null)
+  r = await admin('GET', `/api/audit?action=diskkeys.enable`)
+  ok(r.status === 200 && JSON.stringify(r.data).includes('diskkeys.enable'), 'activation tracée dans l’audit', r.status)
+  r = await reader('GET', `/api/machines/${WIN}/diskkeys`)
+  ok(r.status === 200, 'lecture seule : état visible', r.status)
+  r = await reader('POST', `/api/machines/${WIN}/diskkeys/00000000-0000-0000-0000-000000000000/reveal`, {})
+  ok(r.status === 403, 'lecture seule : consultation des clés refusée', r.status)
+  r = await reader('POST', `/api/machines/${WIN}/diskkeys/collect`, {})
+  ok(r.status === 403, 'lecture seule : relevé refusé', r.status)
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)

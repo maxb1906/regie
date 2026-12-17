@@ -11,6 +11,7 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/cmdb"
 	_ "github.com/maxb1906/regie/server/internal/features/config"
 	_ "github.com/maxb1906/regie/server/internal/features/discovery"
+	_ "github.com/maxb1906/regie/server/internal/features/diskkeys"
 	_ "github.com/maxb1906/regie/server/internal/features/inventory"
 	_ "github.com/maxb1906/regie/server/internal/features/kb"
 	_ "github.com/maxb1906/regie/server/internal/features/monitoring"

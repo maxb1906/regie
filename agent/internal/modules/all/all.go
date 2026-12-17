@@ -5,6 +5,7 @@ package all
 
 import (
 	_ "github.com/maxb1906/regie/agent/internal/modules/config"
+	_ "github.com/maxb1906/regie/agent/internal/modules/diskkeys"
 	_ "github.com/maxb1906/regie/agent/internal/modules/echo"
 	_ "github.com/maxb1906/regie/agent/internal/modules/exec"
 	_ "github.com/maxb1906/regie/agent/internal/modules/files"
