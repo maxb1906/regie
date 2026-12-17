@@ -596,5 +596,112 @@ if (want('sup')) {
   web.close()
 }
 
+// ---------------------------------------------------------------- API publique : jetons, OpenAPI, webhooks
+if (want('api')) {
+  const http = await import('node:http')
+  const crypto = await import('node:crypto')
+  // Jeton en lecture seule.
+  r = await admin('POST', '/api/tokens', { name: 'e2e-lecture', scopes: ['machines.read', 'tickets.read'], expires_days: 30 })
+  ok(r.status === 200 && /^rg_[A-Za-z0-9_-]{40}$/.test(r.data.token), 'jeton créé (affiché une fois)', r.data)
+  const roToken = r.data.token
+  const ro = client(roToken)
+  const roID = r.data.id
+  r = await admin('GET', '/api/tokens')
+  const listed = r.data.find((t) => t.id === roID)
+  ok(listed && !JSON.stringify(r.data).includes(roToken) && listed.hint.startsWith('rg_'), 'jeton listé sans sa valeur', listed)
+  ok(!(await sql(`SELECT count(*) FROM api_tokens WHERE hash LIKE 'rg_%';`)).startsWith('1'), 'seul le hachage est stocké', null)
+  r = await ro('GET', '/api/machines?per_page=5')
+  ok(r.status === 200 && Array.isArray(r.data.items), 'jeton : lecture des machines', r.status)
+  r = await ro('POST', '/api/tickets', { type: 'incident', title: 'e2e via jeton' })
+  ok(r.status === 403, 'jeton lecture seule : création de ticket refusée', r.status)
+  r = await ro('POST', '/api/auth/totp/setup', {})
+  ok(r.status === 403, 'jeton : routes de compte refusées', r.status)
+  r = await ro('POST', '/api/tokens', { name: 'x', scopes: ['machines.read'] })
+  ok(r.status === 403, 'jeton : création de jeton refusée', r.status)
+  r = await client('rg_' + 'A'.repeat(40))('GET', '/api/machines')
+  ok(r.status === 401, 'jeton inconnu : 401', r.status)
+  r = await client('pas-un-jeton')('GET', '/api/machines')
+  ok(r.status === 401, 'jeton mal formé : 401', r.status)
+  r = await admin('POST', '/api/tokens', { name: 'x', scopes: ['machines.read'], expires_days: 400 })
+  ok(r.status === 400, 'validité de plus d’un an refusée', r.data)
+  r = await reader('POST', '/api/tokens', { name: 'x', scopes: ['settings.admin'] })
+  ok(r.status === 403, 'portée au-delà de ses droits refusée', r.data)
+  r = await reader('GET', '/api/tokens/scopes')
+  ok(r.status === 200 && !r.data.includes('settings.admin') && r.data.includes('machines.read'), 'portées proposées = droits de l’utilisateur', r.data)
+  // OpenAPI.
+  r = await ro('GET', '/api/openapi.json')
+  ok(r.status === 200 && r.data.openapi === '3.1.0' && Object.keys(r.data.paths).length > 150, 'OpenAPI 3.1 servie', Object.keys(r.data.paths ?? {}).length)
+  ok(r.data.paths['/api/tickets']?.post?.['x-regie-permission'] === 'tickets.write' && !r.data.paths['/api/tokens'] && !r.data.paths['/api/auth/login'], 'routes principales décrites, routes de compte exclues', null)
+
+  // Webhooks : récepteur local qui vérifie la signature.
+  const got = []
+  let fail = false
+  const recv = http.createServer((q, res) => {
+    let b = ''
+    q.on('data', (c) => (b += c))
+    q.on('end', () => {
+      got.push({ headers: q.headers, body: b })
+      res.statusCode = fail ? 500 : 200
+      res.end('ok')
+    })
+  }).listen(0, '127.0.0.1')
+  await sleep(200)
+  const url = `http://127.0.0.1:${recv.address().port}/hook`
+  r = await reader('POST', '/api/webhooks', { name: 'x', url, events: ['ticket.created'] })
+  ok(r.status === 403, 'lecture seule : webhooks refusés', r.status)
+  r = await admin('POST', '/api/webhooks', { name: 'e2e-hook', url: 'ftp://x', events: ['ticket.created'] })
+  ok(r.status === 400, 'adresse de webhook invalide refusée', r.data)
+  r = await admin('POST', '/api/webhooks', { name: 'e2e-hook', url, events: ['ticket.created', 'ticket.commented', 'ticket.status_changed'] })
+  ok(r.status === 200 && r.data.secret?.startsWith('whsec_'), 'webhook créé, secret affiché une fois', r.data)
+  const hookID = r.data.id
+  const secret = r.data.secret
+  r = await admin('GET', '/api/webhooks')
+  ok(!JSON.stringify(r.data).includes(secret), 'secret jamais renvoyé ensuite', null)
+  r = await admin('POST', `/api/webhooks/${hookID}/test`)
+  ok(r.status === 200 && r.data.ok && r.data.status === 200, 'bouton Tester', r.data)
+  // Jeton en écriture : ticket créé → webhook signé, action auditée « via le jeton ».
+  r = await admin('POST', '/api/tokens', { name: 'e2e-ecriture', scopes: ['tickets.read', 'tickets.write'] })
+  const rw = client(r.data.token)
+  const rwID = r.data.id
+  got.length = 0
+  r = await rw('POST', '/api/tickets', { type: 'incident', title: 'e2e créé via l’API', description: 'test' })
+  ok(r.status === 200 && r.data.ref, 'jeton : ticket créé sans CSRF', r.data)
+  const tid = r.data.id
+  const ev = await until(async () => got.find((g) => g.headers['x-regie-event'] === 'ticket.created'), 10000, 300)
+  ok(ev, 'webhook ticket.created reçu', got.map((g) => g.headers['x-regie-event']))
+  if (ev) {
+    const sig = 'sha256=' + crypto.createHmac('sha256', secret).update(ev.body).digest('hex')
+    ok(ev.headers['x-regie-signature'] === sig, 'signature HMAC valide', ev.headers['x-regie-signature'])
+    const body = JSON.parse(ev.body)
+    ok(body.event === 'ticket.created' && body.data.ticket.id === tid && body.delivery_id === ev.headers['x-regie-delivery'], 'contenu de l’événement', body)
+  }
+  r = await rw('POST', `/api/tickets/${tid}/comments`, { body: 'Message via l’API', internal: false })
+  ok(r.status === 200, 'jeton : message ajouté', r.data)
+  ok(await until(async () => got.some((g) => g.headers['x-regie-event'] === 'ticket.commented'), 10000, 300), 'webhook ticket.commented reçu', null)
+  r = await admin('GET', '/api/audit?action=ticket.create')
+  ok(JSON.stringify(r.data).includes('jeton e2e-ecriture'), 'audit : action « via le jeton »', null)
+  // Échec du destinataire : livraison en échec notée, nouvelle tentative prévue.
+  fail = true
+  await rw('POST', '/api/tickets', { type: 'incident', title: 'e2e webhook en échec' })
+  const failed = await until(async () => {
+    const d = (await admin('GET', `/api/webhooks/${hookID}/deliveries`)).data
+    return d.find((x) => x.event === 'ticket.created' && !x.ok && x.status === 500)
+  }, 10000, 500)
+  ok(failed && failed.attempts === 1 && !failed.finished_at, 'livraison en échec, nouvel essai prévu', failed)
+  fail = false
+  // Révocation.
+  r = await admin('DELETE', `/api/tokens/${roID}`)
+  ok(r.status === 200, 'jeton révoqué', r.data)
+  r = await ro('GET', '/api/machines')
+  ok(r.status === 401, 'jeton révoqué : 401', r.status)
+  r = await reader('DELETE', `/api/tokens/${rwID}`)
+  ok(r.status === 404, 'révocation du jeton d’un autre refusée', r.status)
+  // Nettoyage.
+  await admin('DELETE', `/api/tokens/${rwID}`)
+  await admin('DELETE', `/api/webhooks/${hookID}`)
+  await sql(`DELETE FROM tickets WHERE title LIKE 'e2e%';`)
+  recv.close()
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)

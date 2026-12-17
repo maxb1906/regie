@@ -823,7 +823,13 @@ func (s *Service) Create(ctx context.Context, in CIInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return id, s.d.Audit.Record(ctx, "cmdb.ci_create", str(in.Name), "", map[string]any{"id": id, "class": cl.ID})
+	if err := s.d.Audit.Record(ctx, "cmdb.ci_create", str(in.Name), "", map[string]any{"id": id, "class": cl.ID}); err != nil {
+		return id, err
+	}
+	if c, err := LoadCI(ctx, s.d, systemPrincipal, id); err == nil {
+		s.d.Publish(ctx, "ci.created", map[string]any{"ci": c})
+	}
+	return id, nil
 }
 
 func addHistory(ctx context.Context, q interface {
@@ -1055,6 +1061,11 @@ func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
+	if len(changes) > 0 {
+		if c2, err := LoadCI(ctx, f.d, systemPrincipal, c.ID); err == nil {
+			f.d.Publish(ctx, "ci.updated", map[string]any{"ci": c2, "changes": changes})
+		}
+	}
 	core.OK(w, map[string]any{"ok": true, "changes": len(changes)})
 }
 
@@ -1184,6 +1195,7 @@ func (f *feature) deleteCI(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
+	f.d.Publish(ctx, "ci.deleted", map[string]any{"ci": map[string]any{"id": c.ID, "ref": c.Ref, "name": c.Name}})
 	core.OK(w, map[string]any{"ok": true})
 }
 
@@ -1218,3 +1230,6 @@ func (f *feature) syncNow(w http.ResponseWriter, r *http.Request) {
 	f.syncAll(context.WithoutCancel(r.Context()))
 	core.OK(w, map[string]any{"ok": true})
 }
+
+// systemPrincipal : relecture sans restriction (événements internes, 1.5).
+var systemPrincipal = &rbac.Principal{Username: "system", Permissions: []string{"*"}}

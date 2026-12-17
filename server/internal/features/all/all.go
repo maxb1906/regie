@@ -7,6 +7,7 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/auth/ldap"
 	_ "github.com/maxb1906/regie/server/internal/features/admin"
 	_ "github.com/maxb1906/regie/server/internal/features/announcements"
+	_ "github.com/maxb1906/regie/server/internal/features/apitokens"
 	_ "github.com/maxb1906/regie/server/internal/features/catalog"
 	_ "github.com/maxb1906/regie/server/internal/features/cmdb"
 	_ "github.com/maxb1906/regie/server/internal/features/config"

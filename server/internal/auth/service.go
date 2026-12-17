@@ -354,6 +354,10 @@ var errMFASetup = &core.APIError{Status: http.StatusForbidden, Code: "mfa_setup_
 // (/api/auth/*) restent accessibles pendant l'activation obligatoire du MFA.
 func (s *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			s.serveToken(w, r, next, strings.TrimSpace(bearer))
+			return
+		}
 		token := tokenFrom(r)
 		sess, err := s.lookupSession(r.Context(), token)
 		if err != nil {
@@ -393,4 +397,42 @@ func (s *Service) CountUsers(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n)
 	return n, err
+}
+
+// ---------- Jetons d'API (1.5) ----------
+
+// TokenResolver : rend le principal d'un jeton d'API (droits du propriétaire ∩
+// portées) et le nom du jeton, ou une erreur.
+type TokenResolver func(ctx context.Context, token, ip string) (*rbac.Principal, string, error)
+
+var tokenResolver TokenResolver
+
+// RegisterTokenResolver installe la résolution des jetons (fonctionnalité apitokens).
+func RegisterTokenResolver(fn TokenResolver) { tokenResolver = fn }
+
+// tokenForbidden : routes refusées à un jeton (compte, double authentification,
+// gestion des jetons eux-mêmes).
+func tokenForbidden(path string) bool {
+	return strings.HasPrefix(path, "/api/auth/") || path == "/api/tokens" || strings.HasPrefix(path, "/api/tokens/")
+}
+
+func (s *Service) serveToken(w http.ResponseWriter, r *http.Request, next http.Handler, token string) {
+	if tokenResolver == nil {
+		core.Fail(w, r, core.ErrUnauthorized("Jetons d'API indisponibles"))
+		return
+	}
+	ip := core.ClientIP(r, s.cfg.TrustProxy)
+	p, name, err := tokenResolver(r.Context(), token, ip)
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	if tokenForbidden(r.URL.Path) {
+		core.Fail(w, r, core.ErrForbidden("Route non accessible avec un jeton d'API"))
+		return
+	}
+	// Pas de CSRF : le jeton n'est jamais envoyé automatiquement par un navigateur.
+	ctx := rbac.With(r.Context(), p)
+	ctx = core.WithActor(ctx, core.Actor{UserID: p.UserID, Username: p.Username, IP: ip, Via: "jeton " + name})
+	next.ServeHTTP(w, r.WithContext(ctx))
 }

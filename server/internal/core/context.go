@@ -13,6 +13,8 @@ type Actor struct {
 	UserID   string
 	Username string
 	IP       string
+	// Via (1.5) : jeton d'API utilisé, noté dans l'audit.
+	Via string
 }
 
 type actorKey struct{}

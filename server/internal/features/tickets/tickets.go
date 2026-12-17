@@ -123,6 +123,7 @@ func register(r chi.Router, d *deps.Deps) {
 	f := get(d)
 	d.Provide("tickets", f.svc)
 	monitoring.OnAlert(f.onAlert)
+	publishEvent = d.Publish
 	d.Subscribe(f.onAlertNote)
 
 	r.Group(func(r chi.Router) {
@@ -798,6 +799,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 		return t, err
 	}
 	go f.notifyCreated(context.WithoutCancel(ctx), t)
+	f.d.Publish(ctx, "ticket.created", map[string]any{"ticket": t})
 	return t, nil
 }
 
@@ -1121,6 +1123,12 @@ func (s *Service) Update(ctx context.Context, t Ticket, in UpdateInput) error {
 	if assigned {
 		go f.notifyAssigned(context.WithoutCancel(ctx), t.ID)
 	}
+	if t2, err := f.load(ctx, nil, t.ID); err == nil && (len(notes) > 0 || statusChanged) {
+		f.d.Publish(ctx, "ticket.updated", map[string]any{"ticket": t2, "changes": core.NonNil(notes)})
+		if statusChanged {
+			f.d.Publish(ctx, "ticket.status_changed", map[string]any{"ticket": t2, "from": t.Status, "to": newStatus})
+		}
+	}
 	if statusChanged {
 		if newStatus == "resolved" || newStatus == "rejected" {
 			go f.notifyRequester(context.WithoutCancel(ctx), t.ID, "status")
@@ -1184,8 +1192,14 @@ func addComment(ctx context.Context, q execer, ticketID, kind, body, contactID s
 	if err == nil {
 		_, err = q.Exec(ctx, `UPDATE tickets SET updated_at=now() WHERE id=$1`, ticketID)
 	}
+	if err == nil && (kind == "public" || kind == "internal") && publishEvent != nil {
+		publishEvent(ctx, "ticket.commented", map[string]any{"ticket_id": ticketID, "kind": kind, "author": name, "body": body})
+	}
 	return err
 }
+
+// publishEvent : bus d'événements (1.5), installé à l'enregistrement.
+var publishEvent func(ctx context.Context, event string, payload any)
 
 // AddComment ajoute un message au fil (exposé).
 func (s *Service) AddComment(ctx context.Context, ticketID, kind, body string, data any) error {

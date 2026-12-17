@@ -2214,3 +2214,12 @@ button.link {
 .portal-announcements {
   margin-bottom: 16px;
 }
+
+/* 1.5 : page API */
+.api-group { padding: 6px 16px 12px; border-top: 1px solid var(--line); }
+.api-group:first-child { border-top: 0; }
+.api-tag { font-size: 0.95rem; margin: 10px 0 6px; text-transform: capitalize; }
+.api-route-head { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: none; border: 0; padding: 5px 0; font: inherit; color: inherit; cursor: pointer; }
+.api-route-head code { font-size: 0.85rem; }
+.api-route-body { margin: 2px 0 10px 12px; padding: 8px 12px; border-left: 2px solid var(--line-strong); }
+.scope-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }

@@ -74,6 +74,9 @@ func (l *Log) Record(ctx context.Context, action, target, machineID string, deta
 	if detail == nil {
 		detail = map[string]any{}
 	}
+	if a.Via != "" { // 1.5 : action faite avec un jeton d'API
+		detail = map[string]any{"via": a.Via, "detail": detail}
+	}
 	det, err := canonical(detail)
 	if err != nil {
 		return err
