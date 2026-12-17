@@ -4,7 +4,7 @@ import { api } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
-import { Button, Check, Confirm, ErrorBox, Field, IconButton, Input, Modal, PageHeader, Panel, Select, Textarea, useAction } from '@/components/ui'
+import { Button, Confirm, ErrorBox, Field, IconButton, Input, Modal, PageHeader, Panel, Select, Textarea, useAction } from '@/components/ui'
 
 type Site = { id: string; name: string; description: string; groups: number; machines: number }
 type Group = { id: string; site_id: string | null; site_name: string | null; name: string; description: string; require_remote_consent: boolean; machines: number; online: number }
@@ -53,7 +53,7 @@ function GroupModal({ group, sites, onClose, onSaved }: { group?: Group; sites: 
     name: group?.name ?? '',
     description: group?.description ?? '',
     site_id: group?.site_id ?? '',
-    require_remote_consent: group?.require_remote_consent ?? false,
+    require_remote_consent: false,
   })
   const { run, busy } = useAction()
   const save = () =>
@@ -89,12 +89,6 @@ function GroupModal({ group, sites, onClose, onSaved }: { group?: Group; sites: 
         <Field label="Description">
           <Textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </Field>
-        <Check
-          label="Demander l’accord de l’utilisateur avant une prise en main"
-          hint="L’utilisateur connecté doit accepter chaque session de contrôle à distance."
-          checked={f.require_remote_consent}
-          onChange={(v) => setF({ ...f, require_remote_consent: v })}
-        />
       </div>
     </Modal>
   )
@@ -154,7 +148,6 @@ export default function GroupsPage() {
             { key: 'site_name', label: 'Site', sortable: true, render: (g) => g.site_name ?? <span className="muted">—</span> },
             { key: 'machines', label: 'Machines', sortable: true, align: 'right' },
             { key: 'online', label: 'En ligne', sortable: true, align: 'right' },
-            { key: 'consent', label: 'Accord pour prise en main', render: (g) => (g.require_remote_consent ? 'Exigé' : <span className="muted">Non</span>) },
             {
               key: 'actions',
               label: '',

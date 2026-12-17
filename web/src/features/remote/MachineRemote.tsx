@@ -30,7 +30,7 @@ export default function MachineRemote({ machine }: { machine: Machine }) {
               ['Client RustDesk', s.installed ? <Badge tone="ok">Installé</Badge> : <Badge>Non installé</Badge>],
               ['Identifiant', s.rustdesk_id ? <span className="mono">{s.rustdesk_id}</span> : '—'],
               ['Configuré le', dateTime(s.configured_at)],
-              ['Accord de l’utilisateur', s.require_consent ? 'Demandé à chaque session' : 'Non demandé'],
+              ['Accord de l’utilisateur', 'Non demandé : logo Régie affiché pendant la connexion (Windows)'],
             ]}
           />
           {use && s.enabled && (
@@ -111,7 +111,9 @@ export default function MachineRemote({ machine }: { machine: Machine }) {
             <Field label="Motif de l’intervention" hint="Obligatoire, enregistré dans le journal d’audit.">
               <Textarea value={reason} onChange={(e) => setReason(e.target.value)} autoFocus placeholder="Ex. ticket 1234 : imprimante qui ne répond plus" />
             </Field>
-            {s.require_consent && <Notice>L’utilisateur connecté devra accepter la connexion sur son écran.</Notice>}
+            <Notice>
+              La connexion s’établit sans demande d’accord. Sous Windows, un logo Régie « Prise de main en cours » reste affiché dans le coin de l’écran de l’utilisateur pendant toute la session, et la session est inscrite au journal d’audit. Les utilisateurs doivent être informés de cette possibilité (CCT n°81, RGPD).
+            </Notice>
           </div>
         </Modal>
       )}

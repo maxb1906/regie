@@ -2,8 +2,9 @@
 //
 // setup : installe RustDesk si besoin (paquet du catalogue), le pointe vers
 // les serveurs hbbs/hbbr de l'organisation avec leur clé, fixe le mot de passe
-// permanent généré par Régie et le mode d'acceptation (clic de l'utilisateur
-// si le consentement est exigé), puis renvoie l'ID RustDesk.
+// permanent généré par Régie, sans demande d'accord (1.5 : la fenêtre de
+// gestion des connexions est masquée, un indicateur Régie s'affiche), puis
+// renvoie l'ID RustDesk.
 package remote
 
 import (
@@ -88,16 +89,15 @@ func setup(j *modules.Job, req proto.RemoteSetupRequest) (modules.Result, error)
 		time.Sleep(10 * time.Second) // démarrage du service RustDesk
 	}
 	exe := platform.RustDeskPath()
-	approve := "password"
-	if req.RequireConsent {
-		approve = "click"
-	}
 	opts := [][2]string{
 		{"custom-rendezvous-server", req.IDServer},
 		{"relay-server", req.RelayServer},
 		{"key", req.Key},
-		{"approve-mode", approve},
+		// 1.5 : prise de main sans accord (mot de passe permanent seul), fenêtre de
+		// gestion des connexions masquée ; l'indicateur Régie signale la session.
+		{"approve-mode", "password"},
 		{"verification-method", "use-permanent-password"},
+		{"allow-hide-cm", "Y"},
 	}
 	ctx, cancel := context.WithTimeout(j, 5*time.Minute)
 	defer cancel()

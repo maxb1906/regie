@@ -103,7 +103,7 @@ func (f *feature) fixPatches(ctx context.Context, p *rbac.Principal, fix, groupI
 			WHERE regexp_replace(pm.kb, '^[Kk][Bb]', '') = $1`
 	case "winget":
 		q = `SELECT pm.machine_id::text, pm.patch_id FROM patches_missing pm JOIN machines m ON m.id = pm.machine_id
-			WHERE pm.patch_id = 'winget:' || $1`
+			WHERE pm.patch_id IN ('winget:' || $1, 'winget-user:' || $1)`
 	case "pkg": // paquets binaires issus du paquet source, proposés en mise à jour
 		q = `SELECT pm.machine_id::text, pm.patch_id FROM patches_missing pm JOIN machines m ON m.id = pm.machine_id
 			JOIN inventory i ON i.machine_id = pm.machine_id

@@ -272,7 +272,7 @@ func (f *feature) deleteRing(w http.ResponseWriter, r *http.Request) {
 
 func (f *feature) listApps(w http.ResponseWriter, r *http.Request) {
 	rows, err := f.d.DB.Query(r.Context(), `SELECT a.id::text, a.manager, a.package_id, a.name, a.pinned_version, a.enabled,
-		(SELECT count(DISTINCT machine_id) FROM patches_missing pm WHERE pm.patch_id = a.manager || ':' || a.package_id)
+		(SELECT count(DISTINCT machine_id) FROM patches_missing pm WHERE `+appMatch+`)
 		FROM update_apps a ORDER BY a.name, a.package_id`)
 	if err != nil {
 		core.Fail(w, r, err)
@@ -293,9 +293,9 @@ func (f *feature) listApps(w http.ResponseWriter, r *http.Request) {
 
 // seenApps : mises à jour tierces remontées par les agents et non encore suivies.
 func (f *feature) seenApps(w http.ResponseWriter, r *http.Request) {
-	rows, err := f.d.DB.Query(r.Context(), `SELECT pm.patch_id, max(pm.title), count(DISTINCT pm.machine_id) FROM patches_missing pm
-		WHERE pm.category='thirdparty' AND NOT EXISTS (SELECT 1 FROM update_apps a WHERE pm.patch_id = a.manager || ':' || a.package_id)
-		GROUP BY pm.patch_id ORDER BY 3 DESC, 1 LIMIT 500`)
+	rows, err := f.d.DB.Query(r.Context(), `SELECT regexp_replace(pm.patch_id, '^winget-user:', 'winget:'), max(pm.title), count(DISTINCT pm.machine_id) FROM patches_missing pm
+		WHERE pm.category='thirdparty' AND NOT EXISTS (SELECT 1 FROM update_apps a WHERE `+appMatch+`)
+		GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 500`)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
@@ -365,3 +365,7 @@ func (f *feature) deleteApp(w http.ResponseWriter, r *http.Request) {
 	_ = f.d.Audit.Record(r.Context(), "updatepolicy.app_delete", chi.URLParam(r, "id"), "", nil)
 	core.OK(w, map[string]any{"ok": true})
 }
+
+// appMatch : une application suivie « winget » couvre aussi ses installations
+// dans le profil de l'utilisateur (« winget-user:<Id> », 1.5).
+const appMatch = `(pm.patch_id = a.manager || ':' || a.package_id OR (a.manager = 'winget' AND pm.patch_id = 'winget-user:' || a.package_id))`

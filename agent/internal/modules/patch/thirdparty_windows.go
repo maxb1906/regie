@@ -53,10 +53,45 @@ func scanThirdParty(ctx context.Context) ([]proto.PatchInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseWingetTable(r.Output), nil
+	res := parseWingetTable(r.Output)
+	// Applications installées pour l'utilisateur connecté seul (1.5).
+	if user := platform.LoggedUser(ctx); user != "" {
+		if out, _ := userWinget(ctx, user, "upgrade --include-unknown"); out != "" {
+			res = append(res, userOnly(res, parseWingetTable(out))...)
+		}
+	}
+	return res, nil
+}
+
+// userWinget lance winget dans la session de l'utilisateur (console invisible) et renvoie sa sortie.
+func userWinget(ctx context.Context, user, args string) (string, error) {
+	script := "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n" +
+		"$o = winget " + args + " " + strings.Join(wingetCommon, " ") + " 2>&1 | Out-String -Width 400\n" +
+		"$code = $LASTEXITCODE\n" +
+		"[IO.File]::WriteAllText($env:REGIE_RESULT, $o, [Text.UTF8Encoding]::new($false))\n" +
+		"exit $code\n"
+	r, err := platform.UserScriptWindows(ctx, user, platform.UserRun{Script: script, Headless: true})
+	if err != nil {
+		return "", err
+	}
+	if r.ExitCode != 0 {
+		return r.Output, fmt.Errorf("winget (session utilisateur) a renvoyé le code %d : %s", r.ExitCode, firstLine(lastLines(r.Output, 3)))
+	}
+	return r.Output, nil
 }
 
 func installThirdParty(ctx context.Context, id string, logf func(string, ...any)) error {
+	if pkg, ok := strings.CutPrefix(id, "winget-user:"); ok {
+		user := platform.LoggedUser(ctx)
+		if user == "" {
+			return errors.New("aucun utilisateur connecté : mise à jour en attente de sa prochaine session")
+		}
+		ctx, cancel := context.WithTimeout(ctx, time.Hour)
+		defer cancel()
+		logf("Mise à jour de %s dans la session de %s (winget)…", pkg, user)
+		_, err := userWinget(ctx, user, "upgrade --id "+pkg+" --exact --silent --accept-package-agreements")
+		return err
+	}
 	pkg, ok := strings.CutPrefix(id, "winget:")
 	if !ok {
 		return errors.New("gestionnaire non disponible sous Windows")

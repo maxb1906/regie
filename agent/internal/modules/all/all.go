@@ -9,6 +9,7 @@ import (
 	_ "github.com/maxb1906/regie/agent/internal/modules/echo"
 	_ "github.com/maxb1906/regie/agent/internal/modules/exec"
 	_ "github.com/maxb1906/regie/agent/internal/modules/files"
+	_ "github.com/maxb1906/regie/agent/internal/modules/indicator"
 	_ "github.com/maxb1906/regie/agent/internal/modules/inventory"
 	_ "github.com/maxb1906/regie/agent/internal/modules/monitor"
 	_ "github.com/maxb1906/regie/agent/internal/modules/patch"

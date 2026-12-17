@@ -2,7 +2,9 @@
 // Le client RustDesk est configuré silencieusement vers les serveurs hbbs/hbbr
 // de l'instance, avec un mot de passe permanent généré et stocké chiffré.
 // Toute session est tracée (table remote_sessions + journal d'audit).
-// Le consentement de l'utilisateur est activable par groupe (désactivé par défaut).
+// 1.5 : prise de main sans demande d'accord ; pendant la connexion, l'agent Windows
+// affiche un logo Régie dans le coin de l'écran (CCT n°81 / RGPD : informer les
+// utilisateurs que la prise de main est possible et tracée).
 package remote
 
 import (
@@ -109,7 +111,6 @@ type statusView struct {
 	Installed    bool       `json:"installed"`
 	RustDeskID   string     `json:"rustdesk_id"`
 	ConfiguredAt *time.Time `json:"configured_at"`
-	Consent      bool       `json:"require_consent"`
 	Enabled      bool       `json:"enabled"`
 	Sessions     []any      `json:"sessions"`
 }
@@ -123,7 +124,6 @@ func (f *feature) status(w http.ResponseWriter, r *http.Request) {
 	v := statusView{Enabled: f.settings(r.Context()).Enabled, Sessions: []any{}}
 	_ = f.d.DB.QueryRow(r.Context(), `SELECT rustdesk_id, configured_at FROM remote_clients WHERE machine_id=$1`, id).Scan(&v.RustDeskID, &v.ConfiguredAt)
 	v.Installed = v.RustDeskID != ""
-	_ = f.d.DB.QueryRow(r.Context(), `SELECT coalesce(g.require_remote_consent,false) FROM machines m LEFT JOIN groups g ON g.id=m.group_id WHERE m.id=$1`, id).Scan(&v.Consent)
 	rows, err := f.d.DB.Query(r.Context(), `SELECT username, reason, consent, started_at FROM remote_sessions WHERE machine_id=$1 ORDER BY started_at DESC LIMIT 20`, id)
 	if err == nil {
 		for rows.Next() {
@@ -146,12 +146,10 @@ func (f *feature) Setup(ctx context.Context, machineID string) (string, error) {
 		return "", core.ErrBadRequest("La prise de main n'est pas configurée (Paramètres > Prise de main)")
 	}
 	var osName string
-	var consent bool
-	if err := f.d.DB.QueryRow(ctx, `SELECT m.os, coalesce(g.require_remote_consent,false) FROM machines m LEFT JOIN groups g ON g.id=m.group_id WHERE m.id::text=$1`,
-		machineID).Scan(&osName, &consent); err != nil {
+	if err := f.d.DB.QueryRow(ctx, `SELECT os FROM machines WHERE id::text=$1`, machineID).Scan(&osName); err != nil {
 		return "", err
 	}
-	req := proto.RemoteSetupRequest{IDServer: s.IDServer, RelayServer: s.RelayServer, Key: s.Key, RequireConsent: consent}
+	req := proto.RemoteSetupRequest{IDServer: s.IDServer, RelayServer: s.RelayServer, Key: s.Key}
 	if appID := s.InstallerApp[osName]; appID != "" {
 		var pkgID, sha, typ string
 		if err := f.d.DB.QueryRow(ctx, `SELECT a.package_id::text, p.sha256, a.installer_type FROM apps a JOIN packages p ON p.id=a.package_id WHERE a.id::text=$1`, appID).
@@ -240,15 +238,13 @@ func (f *feature) session(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
-	var consent bool
-	_ = f.d.DB.QueryRow(r.Context(), `SELECT coalesce(g.require_remote_consent,false) FROM machines m LEFT JOIN groups g ON g.id=m.group_id WHERE m.id=$1`, id).Scan(&consent)
 	var sid string
 	if err := f.d.DB.QueryRow(r.Context(), `INSERT INTO remote_sessions(machine_id, user_id, username, reason, consent) VALUES ($1,$2,$3,$4,$5) RETURNING id::text`,
-		id, p.UserID, p.Username, in.Reason, consent).Scan(&sid); err != nil {
+		id, p.UserID, p.Username, in.Reason, false).Scan(&sid); err != nil {
 		core.Fail(w, r, err)
 		return
 	}
-	if err := f.d.Audit.Record(r.Context(), "remote.session", rdID, id, map[string]any{"session_id": sid, "reason": in.Reason, "consent_required": consent}); err != nil {
+	if err := f.d.Audit.Record(r.Context(), "remote.session", rdID, id, map[string]any{"session_id": sid, "reason": in.Reason, "consent_required": false}); err != nil {
 		core.Fail(w, r, err)
 		return
 	}
@@ -258,7 +254,7 @@ func (f *feature) session(w http.ResponseWriter, r *http.Request) {
 		"rustdesk_id":      rdID,
 		"password":         string(pw),
 		"uri":              "rustdesk://connection/new/" + rdID + "?password=" + url.QueryEscape(string(pw)),
-		"consent_required": consent,
+		"consent_required": false,
 		"id_server":        s.IDServer,
 		"key":              s.Key,
 	})

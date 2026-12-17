@@ -9,11 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/maxb1906/regie/agent/internal/modules"
 	"github.com/maxb1906/regie/agent/internal/platform"
@@ -70,7 +68,7 @@ func runAsUser(ctx context.Context, dataDir string, req proto.ExecRequest, env [
 	}
 	switch runtime.GOOS {
 	case "windows":
-		return runAsUserWindows(ctx, user, req, env)
+		return platform.UserScriptWindows(ctx, user, platform.UserRun{Language: req.Language, Script: req.Script, Env: env})
 	case "darwin":
 		uid, err := platform.Run(ctx, "id", "-u", user)
 		if err != nil {
@@ -120,56 +118,4 @@ func writeTemp(content, ext string) (string, error) {
 	defer f.Close()
 	_, err = f.WriteString(content)
 	return f.Name(), err
-}
-
-// runAsUserWindows passe par une tâche planifiée interactive au nom de l'utilisateur.
-func runAsUserWindows(ctx context.Context, user string, req proto.ExecRequest, env []string) (platform.CmdResult, error) {
-	base := filepath.Join(os.Getenv("ProgramData"), "Regie", "UserRun", fmt.Sprintf("%d", time.Now().UnixNano()))
-	if err := os.MkdirAll(base, 0o755); err != nil {
-		return platform.CmdResult{ExitCode: -1}, err
-	}
-	defer os.RemoveAll(base)
-	var envLines strings.Builder
-	for _, e := range env {
-		k, v, _ := strings.Cut(e, "=")
-		fmt.Fprintf(&envLines, "$env:%s = %s\n", k, platform.PSQuote(v))
-	}
-	script := req.Script
-	ext := ".ps1"
-	if req.Language == "cmd" || req.Language == "batch" {
-		ext = ".cmd"
-	}
-	scriptPath := filepath.Join(base, "script"+ext)
-	outPath := filepath.Join(base, "output.txt")
-	var wrapper string
-	if ext == ".ps1" {
-		if err := os.WriteFile(scriptPath, []byte("\xEF\xBB\xBF"+envLines.String()+script), 0o644); err != nil {
-			return platform.CmdResult{ExitCode: -1}, err
-		}
-		wrapper = fmt.Sprintf(`powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "& { & '%s' *> '%s'; exit $LASTEXITCODE }"`, scriptPath, outPath)
-	} else {
-		if err := os.WriteFile(scriptPath, []byte(strings.ReplaceAll(script, "\n", "\r\n")), 0o644); err != nil {
-			return platform.CmdResult{ExitCode: -1}, err
-		}
-		wrapper = fmt.Sprintf(`cmd.exe /c ""%s" > "%s" 2>&1"`, scriptPath, outPath)
-	}
-	task := "RegieUserRun-" + filepath.Base(base)
-	ps := fmt.Sprintf(`
-$ErrorActionPreference = 'Stop'
-$dir = %s
-icacls $dir /grant ("{0}:(OI)(CI)M" -f %s) | Out-Null
-$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument ('/c ' + %s)
-$principal = New-ScheduledTaskPrincipal -UserId %s -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName %s -Action $action -Principal $principal -Force | Out-Null
-Start-ScheduledTask -TaskName %s
-Start-Sleep -Seconds 2
-while ((Get-ScheduledTask -TaskName %s).State -eq 'Running') { Start-Sleep -Milliseconds 500 }
-$code = (Get-ScheduledTaskInfo -TaskName %s).LastTaskResult
-Unregister-ScheduledTask -TaskName %s -Confirm:$false
-if (Test-Path %s) { Get-Content -Raw -Encoding UTF8 %s }
-exit $code
-`, platform.PSQuote(base), platform.PSQuote(user), platform.PSQuote(wrapper), platform.PSQuote(user),
-		platform.PSQuote(task), platform.PSQuote(task), platform.PSQuote(task), platform.PSQuote(task), platform.PSQuote(task),
-		platform.PSQuote(outPath), platform.PSQuote(outPath))
-	return platform.PowerShell(ctx, ps)
 }

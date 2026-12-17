@@ -30,3 +30,23 @@ func TestIsThirdParty(t *testing.T) {
 		t.Error("classement incorrect")
 	}
 }
+
+func TestUserPatchIDs(t *testing.T) {
+	sys := parseWingetTable("Name   Id               Version  Available  Source\n" +
+		"--------------------------------------------------------\n" +
+		"7-Zip  7zip.7zip        24.08    24.09      winget\n")
+	usr := parseWingetTable("Name     Id                 Version  Available  Source\n" +
+		"----------------------------------------------------------\n" +
+		"7-Zip    7zip.7zip          24.08    24.09      winget\n" +
+		"Spotify  Spotify.Spotify    1.2.40   1.2.52     winget\n")
+	got := userOnly(sys, usr)
+	if len(got) != 1 || got[0].ID != "winget-user:Spotify.Spotify" || got[0].Version != "1.2.52" || got[0].Category != "thirdparty" {
+		t.Fatalf("%+v", got)
+	}
+	if !isThirdParty(got[0].ID) || !safePkg.MatchString(got[0].ID) {
+		t.Error("identifiant utilisateur mal classé ou refusé")
+	}
+	if len(userOnly(usr, usr)) != 0 {
+		t.Error("doublon système / utilisateur")
+	}
+}

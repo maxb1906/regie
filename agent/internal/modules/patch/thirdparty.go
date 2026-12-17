@@ -13,7 +13,7 @@ import (
 // « brew-cask:<cask> », catégorie « thirdparty ». Le serveur n'en approuve que
 // les applications suivies par la politique de mise à jour.
 
-var thirdPrefixes = []string{"winget:", "brew:", "brew-cask:"}
+var thirdPrefixes = []string{"winget:", "winget-user:", "brew:", "brew-cask:"}
 
 func isThirdParty(id string) bool {
 	for _, p := range thirdPrefixes {
@@ -131,4 +131,25 @@ func parseWingetTable(out string) []proto.PatchInfo {
 		break
 	}
 	return res
+}
+
+// userOnly (1.5) : mises à jour vues par winget dans la session de
+// l'utilisateur et absentes du contexte système, c.-à-d. les applications
+// installées pour cet utilisateur seul. Identifiants « winget-user:<Id> ».
+func userOnly(system, user []proto.PatchInfo) []proto.PatchInfo {
+	seen := map[string]bool{}
+	for _, p := range system {
+		seen[p.ID] = true
+	}
+	out := []proto.PatchInfo{}
+	for _, p := range user {
+		id, ok := strings.CutPrefix(p.ID, "winget:")
+		if !ok || seen[p.ID] {
+			continue
+		}
+		p.ID = "winget-user:" + id
+		p.Title += " — profil utilisateur"
+		out = append(out, p)
+	}
+	return out
 }

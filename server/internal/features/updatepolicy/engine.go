@@ -116,15 +116,18 @@ func (f *feature) evaluate(ctx context.Context) {
 // allowedApps : identifiants tiers suivis et non épinglés.
 func (f *feature) allowedApps(ctx context.Context) map[string]bool {
 	out := map[string]bool{}
-	rows, err := f.d.DB.Query(ctx, `SELECT manager || ':' || package_id FROM update_apps WHERE enabled AND pinned_version = ''`)
+	rows, err := f.d.DB.Query(ctx, `SELECT manager, package_id FROM update_apps WHERE enabled AND pinned_version = ''`)
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			out[id] = true
+		var mgr, pkg string
+		if rows.Scan(&mgr, &pkg) == nil {
+			out[mgr+":"+pkg] = true
+			if mgr == "winget" {
+				out["winget-user:"+pkg] = true
+			}
 		}
 	}
 	return out

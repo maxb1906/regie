@@ -193,7 +193,7 @@ func (f *feature) refreshThirdParty(ctx context.Context) error {
 	mr.Close()
 	// Mises à jour winget proposées sur chaque machine.
 	fixes := map[string]string{} // machine|patch_id → titre
-	pr, err := f.d.DB.Query(ctx, `SELECT machine_id::text, patch_id, title FROM patches_missing WHERE patch_id LIKE 'winget:%'`)
+	pr, err := f.d.DB.Query(ctx, `SELECT machine_id::text, patch_id, title FROM patches_missing WHERE patch_id LIKE 'winget:%' OR patch_id LIKE 'winget-user:%'`)
 	if err != nil {
 		return err
 	}
@@ -223,8 +223,11 @@ func (f *feature) refreshThirdParty(ctx context.Context) error {
 		}
 		fixID, fixLabel := "", ""
 		if x.rule.WingetID != "" {
-			if t, ok := fixes[x.machine+"|winget:"+x.rule.WingetID]; ok {
-				fixID, fixLabel = "winget:"+x.rule.WingetID, t
+			for _, p := range []string{"winget:", "winget-user:"} {
+				if t, ok := fixes[x.machine+"|"+p+x.rule.WingetID]; ok {
+					fixID, fixLabel = p+x.rule.WingetID, t
+					break
+				}
 			}
 		}
 		for _, cve := range cves {
