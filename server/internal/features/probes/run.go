@@ -16,12 +16,13 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
+
+	"github.com/maxb1906/regie/server/internal/core"
 )
 
 // Params : paramètres propres à chaque type de sonde.
@@ -84,36 +85,7 @@ func Check(ctx context.Context, p Probe, snmp snmpGetter) Result {
 	return Result{Message: "type de sonde inconnu"}
 }
 
-func short(err error) string {
-	var ne net.Error
-	if errors.As(err, &ne) && ne.Timeout() {
-		return "délai dépassé"
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "délai dépassé"
-	}
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
-		switch {
-		case errno == syscall.ECONNREFUSED || uintptr(errno) == 10061: // 10061 : WSAECONNREFUSED
-			return "connexion refusée"
-		case errno == syscall.EHOSTUNREACH || errno == syscall.ENETUNREACH || uintptr(errno) == 10065 || uintptr(errno) == 10051:
-			return "hôte injoignable"
-		}
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return "nom introuvable"
-	}
-	s := err.Error()
-	if i := strings.LastIndex(s, ": "); i > 0 && len(s)-i < 80 {
-		s = s[i+2:]
-	}
-	if r := []rune(s); len(r) > 120 {
-		s = string(r[:120]) + "…"
-	}
-	return s
-}
+func short(err error) string { return core.ShortNetError(err) }
 
 func checkTCP(ctx context.Context, p Probe) Result {
 	start := time.Now()

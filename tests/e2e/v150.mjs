@@ -703,5 +703,89 @@ if (want('api')) {
   recv.close()
 }
 
+if (want('ai')) {
+  const http = await import('node:http')
+  // Faux serveur compatible OpenAI : la réponse dépend de la consigne système.
+  const calls = []
+  const srv = http.createServer((q, res) => {
+    let b = ''
+    q.on('data', (c) => (b += c))
+    q.on('end', () => {
+      const body = JSON.parse(b || '{}')
+      calls.push({ path: q.url, auth: q.headers.authorization, body })
+      const sys = body.messages?.[0]?.content ?? ''
+      let text = 'OK'
+      if (sys.includes('catégorie la plus adaptée')) text = 'Catégorie : Réseau.'
+      else if (sys.includes('scripts d')) text = "Voici :\n```powershell\nWrite-Output 'ok'\nexit 0\n```"
+      else if (sys.includes('brouillon de réponse')) text = 'Bonjour, pouvez-vous redémarrer le client VPN ?'
+      else if (sys.includes('Résume')) text = 'Résumé : VPN instable depuis ce matin.'
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: text }, finish_reason: 'stop' }] }))
+    })
+  })
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok))
+  const url = `http://127.0.0.1:${srv.address().port}/v1`
+
+  r = await admin('PUT', '/api/assistant/settings', { enabled: false, provider: 'ollama', url: '', model: '' })
+  r = await admin('GET', '/api/assistant')
+  ok(r.status === 200 && r.data.enabled === false, 'assistant désactivé : aucun panneau', r.data)
+  r = await admin('POST', '/api/assistant/script', { language: 'powershell', description: 'x' })
+  ok(r.status === 409, 'désactivé : appel refusé', r.status)
+  r = await admin('PUT', '/api/assistant/settings', { enabled: true, provider: 'anthropic', url: '', model: '' })
+  ok(r.status === 400, 'Anthropic sans clé refusé', r.data)
+  r = await admin('PUT', '/api/assistant/settings', { enabled: true, provider: 'openai', url: 'https://user:pw@api.example/v1', model: 'x', key: 'sk-e2e-secret' })
+  ok(r.status === 400, 'adresse avec identifiant refusée', r.data)
+  r = await admin('PUT', '/api/assistant/settings', { enabled: true, provider: 'openai_compat', url, model: 'local-model', key: 'sk-e2e-secret' })
+  ok(r.status === 200 && r.data.has_key === true && !JSON.stringify(r.data).includes('sk-e2e-secret'), 'réglage enregistré, clé jamais renvoyée', r.data)
+  ok(!(await sql(`SELECT value::text FROM settings WHERE key='assistant';`)).includes('sk-e2e-secret'), 'clé chiffrée en base', null)
+  r = await reader('GET', '/api/assistant/settings')
+  ok(r.status === 403, 'réglage réservé aux administrateurs', r.status)
+  r = await admin('POST', '/api/assistant/test', {})
+  ok(r.status === 200 && r.data.ok && r.data.reply === 'OK' && calls.at(-1).auth === 'Bearer sk-e2e-secret', 'bouton Tester', r.data)
+  r = await admin('GET', '/api/assistant')
+  ok(r.data.enabled && r.data.destination === `envoyé à 127.0.0.1:${srv.address().port}`, 'destination des données affichée', r.data)
+
+  // Ticket : résumé, catégorie, brouillon.
+  r = await admin('POST', '/api/tickets', { type: 'incident', title: 'e2e IA VPN', description: 'Le VPN coupe toutes les dix minutes', impact: 2, urgency: 2 })
+  const tk = r.data
+  await admin('POST', `/api/tickets/${tk.id}/comments`, { body: 'Note : pilote réseau en cause probable', internal: true })
+  r = await admin('POST', `/api/assistant/tickets/${tk.id}/summary`, {})
+  const sent = calls.at(-1).body.messages[1].content
+  ok(r.status === 200 && r.data.text.startsWith('Résumé'), 'résumé du ticket', r.data)
+  ok(sent.includes('<ticket') && sent.includes('dix minutes') && sent.includes('pilote réseau') && sent.includes('note interne'), 'description et fil (notes internes comprises) transmis', sent.slice(0, 300))
+  r = await admin('POST', `/api/assistant/tickets/${tk.id}/category`, {})
+  ok(r.status === 200 && r.data.category === 'Réseau', 'catégorie proposée parmi la liste', r.data)
+  ok(calls.at(-1).body.messages[1].content.includes('- Matériel'), 'liste des catégories fournie au modèle', null)
+  r = await reader('POST', `/api/assistant/tickets/${tk.id}/category`, {})
+  ok(r.status === 403, 'lecteur : catégorie refusée', r.status)
+  r = await admin('POST', `/api/assistant/tickets/${tk.id}/reply`, { hint: 'demander de redémarrer' })
+  ok(r.status === 200 && r.data.text.startsWith('Bonjour') && calls.at(-1).body.messages[1].content.includes('demander de redémarrer'), 'brouillon de réponse (avec consigne)', r.data)
+  r = await admin('GET', `/api/tickets/${tk.id}`)
+  ok(r.data.comments.length === 1, 'rien n’est envoyé au demandeur sans le technicien', r.data.comments.length)
+  r = await admin('POST', `/api/assistant/tickets/00000000-0000-0000-0000-000000000000/summary`, {})
+  ok(r.status === 404, 'ticket inconnu : 404', r.status)
+
+  // Script.
+  r = await admin('POST', '/api/assistant/script', { language: 'powershell', description: 'Afficher ok' })
+  ok(r.status === 200 && r.data.script === "Write-Output 'ok'\nexit 0", 'script généré, balises retirées', r.data)
+  r = await admin('POST', '/api/assistant/script', { language: 'cobol', description: 'x' })
+  ok(r.status === 400, 'langage inconnu refusé', r.status)
+
+  // Audit : référence et fonction, jamais le contenu.
+  r = await admin('GET', '/api/audit?action=assistant.summary')
+  const a = JSON.stringify(r.data)
+  ok(r.status === 200 && a.includes(tk.ref) && a.includes('openai_compat') && !a.includes('dix minutes') && !a.includes('Résumé'), 'appel audité sans son contenu', a.slice(0, 300))
+  r = await admin('GET', '/api/audit?action=assistant.settings')
+  ok(!JSON.stringify(r.data).includes('sk-e2e-secret'), 'clé absente du journal', null)
+
+  // Fournisseur en panne : message clair.
+  srv.close()
+  r = await admin('POST', `/api/assistant/tickets/${tk.id}/summary`, {})
+  ok(r.status === 503 && JSON.stringify(r.data).includes('injoignable : connexion refusée'), 'fournisseur injoignable : erreur lisible', r.data)
+
+  await admin('PUT', '/api/assistant/settings', { enabled: false, provider: 'ollama', url: '', model: '', clear_key: true })
+  await sql(`DELETE FROM tickets WHERE title LIKE 'e2e%';`)
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)

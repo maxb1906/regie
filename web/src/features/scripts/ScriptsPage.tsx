@@ -6,6 +6,7 @@ import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Check, Confirm, Empty, ErrorBox, Field, IconButton, Input, Modal, PageHeader, Panel, SearchBox, Select, Textarea, useAction } from '@/components/ui'
 import { RunScriptModal, contextOptions, languageOptions, type Param } from './RunScriptModal'
+import { ScriptAssist } from '@/features/assistant/ScriptAssist'
 
 interface Script {
   id?: string
@@ -134,6 +135,9 @@ function ScriptEditor({ script, onClose, onSaved }: { script: Script; onClose: (
             ))}
             <span className="muted small">(aucun coché : tous)</span>
           </div>
+        </div>
+        <div className="row" style={{ justifyContent: 'flex-end', marginBottom: -6 }}>
+          <ScriptAssist language={s.language} current={s.content} onScript={(content) => setS({ ...s, content })} />
         </div>
         <Field label="Contenu">
           <Textarea className="input textarea code" value={s.content} onChange={(e) => setS({ ...s, content: e.target.value })} spellCheck={false} />
