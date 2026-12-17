@@ -216,6 +216,12 @@ func (n *Notifier) sendEmail(ctx context.Context, to []string, subject string, m
 		body.WriteString("\r\n" + msg.URL)
 	}
 	body.WriteString("\r\n\r\n-- \r\nRégie\r\n")
+	return n.deliver(ctx, s, to, []byte(body.String()))
+}
+
+// deliver remet un message déjà formé au serveur SMTP configuré.
+func (n *Notifier) deliver(ctx context.Context, s SMTPSettings, to []string, msg []byte) error {
+	var err error
 	addr := net.JoinHostPort(s.Host, fmt.Sprint(s.Port))
 	var auth smtp.Auth
 	if s.Username != "" {
@@ -263,7 +269,7 @@ func (n *Notifier) sendEmail(ctx context.Context, to []string, subject string, m
 	if err != nil {
 		return err
 	}
-	if _, err := wc.Write([]byte(body.String())); err != nil {
+	if _, err := wc.Write(msg); err != nil {
 		return err
 	}
 	if err := wc.Close(); err != nil {

@@ -541,3 +541,8 @@ func (f *feature) updateFromImport(ctx context.Context, c CI, in CIInput) error 
 	}
 	return addHistory(ctx, f.d.DB, c.ID, "update", "import CSV", "", "", "manuel")
 }
+
+// LicenseRows : conformité des licences, pour les autres fonctionnalités (rapports PDF, 1.5).
+func (s *Service) LicenseRows(ctx context.Context) ([]LicenseRow, error) {
+	return (&feature{d: s.d}).licenseRows(ctx)
+}

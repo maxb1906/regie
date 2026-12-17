@@ -18,6 +18,7 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/portal"
 	_ "github.com/maxb1906/regie/server/internal/features/prefs"
 	_ "github.com/maxb1906/regie/server/internal/features/remote"
+	_ "github.com/maxb1906/regie/server/internal/features/reports"
 	_ "github.com/maxb1906/regie/server/internal/features/scripts"
 	_ "github.com/maxb1906/regie/server/internal/features/shell"
 	_ "github.com/maxb1906/regie/server/internal/features/tickets"

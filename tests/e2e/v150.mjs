@@ -209,5 +209,100 @@ if (want('ann')) {
   for (const a of [maint, futureInfo, draft, outage]) await admin('DELETE', `/api/announcements/${a.id}`)
 }
 
+// Faux serveur SMTP local (sans TLS ni authentification) : garde les messages reçus.
+async function fakeSMTP() {
+  const net = await import('node:net')
+  const messages = []
+  const server = net.createServer((sock) => {
+    let data = false
+    let buf = ''
+    let msg = ''
+    sock.write('220 faux-smtp\r\n')
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('latin1')
+      let i
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i)
+        buf = buf.slice(i + 2)
+        if (data) {
+          if (line === '.') {
+            data = false
+            messages.push(msg)
+            msg = ''
+            sock.write('250 OK\r\n')
+          } else msg += line + '\r\n'
+          continue
+        }
+        const cmd = line.slice(0, 4).toUpperCase()
+        if (cmd === 'EHLO' || cmd === 'HELO') sock.write('250-faux-smtp\r\n250 8BITMIME\r\n')
+        else if (cmd === 'DATA') {
+          data = true
+          sock.write('354 go\r\n')
+        } else if (cmd === 'QUIT') {
+          sock.write('221 bye\r\n')
+          sock.end()
+        } else sock.write('250 OK\r\n')
+      }
+    })
+    sock.on('error', () => {})
+  })
+  await new Promise((res) => server.listen(0, '127.0.0.1', res))
+  return { port: server.address().port, messages, close: () => server.close() }
+}
+
+// ---------------------------------------------------------------- Rapports PDF
+if (want('reports')) {
+  const smtp = await fakeSMTP()
+  r = await admin('PUT', '/api/settings/smtp', { host: '127.0.0.1', port: smtp.port, username: '', password: '', from: 'Régie <regie@test.local>', security: 'none' })
+  ok(r.status === 200, 'SMTP de test configuré', r.data)
+  r = await admin('GET', '/api/reports/kinds')
+  ok(r.status === 200 && r.data.map((k) => k.id).join() === 'fleet,patches,cves,sla,licenses', 'cinq rapports proposés', r.data)
+  for (const k of ['fleet', 'patches', 'cves', 'sla', 'licenses']) {
+    r = await admin('POST', '/api/reports/generate', { kind: k })
+    ok(r.status === 200 && r.data.size_bytes > 500, `rapport ${k} généré (${r.data?.size_bytes} octets)`, r.data)
+    const id = r.data?.id
+    r = await admin('GET', `/api/reports/runs/${id}/pdf`)
+    ok(r.status === 200 && r.ct === 'application/pdf' && Buffer.isBuffer(r.data) && r.data.subarray(0, 8).toString() === '%PDF-1.4' && r.data.subarray(-6).toString() === '%%EOF\n', `PDF ${k} téléchargeable`, r.ct)
+    ok(/attachment; filename="regie-[a-z]+-\d{4}-\d{2}-\d{2}\.pdf"/.test(r.headers.get('content-disposition') ?? ''), `nom de fichier ${k}`, r.headers.get('content-disposition'))
+  }
+  r = await admin('POST', '/api/reports/generate', { kind: 'secret' })
+  ok(r.status === 400, 'type de rapport inconnu refusé', r.status)
+  r = await admin('POST', '/api/reports/generate', { kind: 'fleet', email_to: ['moi@test.local'] })
+  ok(r.status === 200 && r.data.emailed_to?.[0] === 'moi@test.local', 'rapport envoyé par e-mail', r.data)
+  await sleep(300)
+  const m = smtp.messages.at(-1) ?? ''
+  ok(m.includes('Content-Type: application/pdf') && m.includes('filename="regie-fleet-') && m.includes('multipart/mixed'), 'e-mail avec le PDF en pièce jointe', m.slice(0, 600))
+  r = await admin('POST', '/api/reports/schedules', { name: 'Patchs du lundi', kind: 'patches', frequency: 'weekly', weekday: 1, hour: 7, recipients: ['pas une adresse'], enabled: true })
+  ok(r.status === 400, 'destinataire invalide refusé', r.data)
+  r = await admin('POST', '/api/reports/schedules', { name: 'Patchs du lundi', kind: 'patches', frequency: 'weekly', weekday: 1, hour: 7, recipients: [], enabled: true })
+  ok(r.status === 400, 'planification sans destinataire refusée', r.data)
+  r = await admin('POST', '/api/reports/schedules', { name: 'Patchs du lundi', kind: 'patches', frequency: 'weekly', weekday: 1, hour: 7, recipients: ['Moi <moi@test.local>'], enabled: true })
+  ok(r.status === 200 && new Date(r.data.next_run_at).getDay() === 1 && new Date(r.data.next_run_at).getHours() === 7 && r.data.recipients[0] === 'moi@test.local', 'planification hebdomadaire (lundi 7 h)', r.data)
+  const sched = r.data
+  const before = smtp.messages.length
+  r = await admin('POST', `/api/reports/schedules/${sched.id}/run`, {})
+  ok(r.status === 200 && r.data.emailed_to?.length === 1, 'envoi immédiat de la planification', r.data)
+  await sleep(300)
+  ok(smtp.messages.length === before + 1, 'e-mail planifié reçu', smtp.messages.length)
+  r = await admin('GET', '/api/reports/runs')
+  ok(r.data.some((x) => x.schedule_id === sched.id && x.emailed_to[0] === 'moi@test.local'), 'historique : rapport planifié', r.data.slice(0, 2))
+  // SMTP injoignable : l'erreur est gardée sur la planification.
+  smtp.close()
+  await admin('PUT', '/api/settings/smtp', { host: '127.0.0.1', port: 1, username: '', password: '', from: 'regie@test.local', security: 'none' })
+  r = await admin('POST', `/api/reports/schedules/${sched.id}/run`, {})
+  ok(r.status === 200 && r.data.email_error, 'échec d’envoi signalé', r.data)
+  r = await admin('GET', '/api/reports/schedules')
+  ok(r.data.find((s) => s.id === sched.id)?.last_error.startsWith('Envoi impossible'), 'erreur gardée sur la planification', r.data)
+  // Droits.
+  r = await reader('POST', '/api/reports/generate', { kind: 'fleet' })
+  ok(r.status === 200, 'lecture seule : rapport à la demande', r.status)
+  r = await reader('POST', '/api/reports/generate', { kind: 'fleet', email_to: ['x@test.local'] })
+  ok(r.status === 403, 'lecture seule : envoi par e-mail refusé', r.status)
+  r = await reader('GET', '/api/reports/schedules')
+  ok(r.status === 403, 'lecture seule : planifications refusées', r.status)
+  r = await admin('DELETE', `/api/reports/schedules/${sched.id}`)
+  ok(r.status === 200, 'planification supprimée', r.data)
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)
