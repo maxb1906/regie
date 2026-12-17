@@ -76,10 +76,10 @@ function Source({ d, onSaved }: { d: any; onSaved: () => void }) {
           <Field
             label={
               <>
-                Jeton d’accès {d.token_set ? <Badge tone="ok">enregistré</Badge> : <Badge tone="warn">absent</Badge>}
+                Jeton d’accès {d.token_set ? <Badge tone="ok">enregistré</Badge> : <Badge tone="info">facultatif</Badge>}
               </>
             }
-            hint="Dépôt privé : jeton à granularité fine, accès « Contents : read-only » à ce seul dépôt. Stocké chiffré, jamais réaffiché."
+            hint="Inutile pour le dépôt public de Régie. Seulement pour un dépôt privé (fork) : jeton à granularité fine, « Contents : read-only » sur ce seul dépôt. Stocké chiffré, jamais réaffiché."
           >
             <Input type="password" autoComplete="off" placeholder={d.token_set ? 'Laisser vide pour conserver' : 'github_pat_…'} value={v.token} onChange={(e) => setV({ ...v, token: e.target.value })} />
           </Field>

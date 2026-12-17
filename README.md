@@ -6,6 +6,8 @@ Depuis la **1.1** : CMDB (éléments de configuration, relations, impact, contac
 
 Depuis la **1.2** : détection des nouvelles versions publiées sur GitHub et mise à jour du serveur depuis la console, archives signées par l'éditeur.
 
+Depuis la **1.3** : installation sur Proxmox VE en une commande (conteneur LXC Debian 13 dimensionné et vérifié, voir [docs/installation.md](docs/installation.md)) ; dépôt public, mises à jour depuis la console sans jeton.
+
 - **Installer** : [docs/installation.md](docs/installation.md)
 - **Exploiter** (sauvegarde, sécurité, dépannage) : [docs/exploitation.md](docs/exploitation.md)
 - **Développer** : [CLAUDE.md](CLAUDE.md), [web/README.md](web/README.md), [docs/adr/](docs/adr/)
@@ -27,7 +29,7 @@ postes     ──────────────────▶ hbbs/hbbr (
 | `web/` | console React + Vite et portail utilisateur (`portal.html`), embarqués dans le binaire serveur |
 | `tools/` | `genfeatures` (registre des fonctionnalités), `agentsim` (simulateur de charge) |
 | `tests/e2e/` | scénario bout en bout et balayage des droits (Node, sans dépendance) |
-| `installer/`, `scripts/`, `deploy/` | installation Linux, construction des archives, environnement de dev |
+| `installer/`, `scripts/`, `deploy/` | installation Linux et Proxmox VE (`installer/proxmox`), construction des archives, environnement de dev |
 
 ## Démarrer en développement
 
@@ -52,3 +54,5 @@ Essais de bout en bout contre une instance de test vide (ils créent des donnée
 REGIE_URL=http://localhost:8080 REGIE_ADMIN_PASSWORD=… node tests/e2e/v11.mjs        # scénario CMDB → support → portail
 REGIE_URL=http://localhost:8080 REGIE_ADMIN_PASSWORD=… node tests/e2e/rbac-sweep.mjs # droits sur toutes les routes
 ```
+
+Installeur Proxmox (nœud simulé, aucune machine requise) : `bash tests/proxmox/regie-lxc.test.sh`.

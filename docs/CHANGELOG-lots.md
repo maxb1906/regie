@@ -73,3 +73,19 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - API contre un faux GitHub (21 contrôles) : dépôt privé sans jeton, jeton enregistré et jamais renvoyé, version détectée, préversion proposée seulement si demandée, brouillon ignoré, mauvais jeton, installation refusée hors Linux, version non proposée refusée, quatre routes refusées au rôle lecture seule, audit sans le jeton.
 - Téléchargement réel d'un fichier de la version 1.1.0 du dépôt privé avec le même client : redirection vers le stockage GitHub sans transmettre le jeton, contenu identique.
 - Page et bandeau parcourus dans un navigateur.
+
+## Version 1.3
+
+| Contenu livré | Écarts |
+|---|---|
+| Installation sur Proxmox VE en une commande (`installer/proxmox/regie-lxc.sh`, lancée depuis `raw.githubusercontent.com`) : conteneur LXC Debian 13 non privilégié, imbrication, démarrage automatique ; menus « par défaut » (2 vCPU, 4 Go, 512 Mo de swap, 40 Go, `vmbr0` en DHCP) ou « avancés » (numéro, nom, ressources, stockage, IP fixe, DNS, VLAN, nom de console, RustDesk) ; mode sans menu (`--yes` et options) et hors ligne (`--from`) | Proxmox VE 8.4+ et amd64 seulement |
+| Contrôles avant création : root, version de Proxmox VE, architecture, numéro libre dans le cluster, nom, minimum (1 vCPU, 2 Go, 20 Go) et maximum du nœud (processeurs, RAM totale, espace libre du stockage), pont, IP/passerelle/DNS/VLAN ; avertissement à confirmer sous les valeurs conseillées ou au-delà de la RAM disponible | — |
+| Signature de l'éditeur et empreinte de l'archive vérifiées sur le nœud (openssl) avant toute création ; clé publique du script tenue identique à celle du serveur par un test Go | — |
+| Dépôt GitHub public : la mise à jour depuis la console n'a plus besoin de jeton (facultatif, pour un fork privé) | Un jeton 1.2 expiré bloque la vérification : le supprimer |
+| CI : banc d'essai de l'installeur Proxmox, actions GitHub passées à Node 24 (`checkout@v5`, `setup-go@v6`, `setup-node@v5`) | — |
+
+### Vérifications faites (1.3)
+
+- Banc d'essai `tests/proxmox/regie-lxc.test.sh` (54 contrôles) sur un nœud simulé : arguments de `pct create` par défaut et avec options, choix du modèle Debian 13 le plus récent ou réutilisation, archive vérifiée copiée dans le conteneur, `install.sh` lancé avec l'IP ou le nom de console, locale propre dans le conteneur ; refus (non root, PVE 8.2, RAM, vCPU, disque, stockage inactif, numéro pris, pont, IP, passerelle, VLAN, sans terminal) sans rien créer ; archive modifiée, `SHA256SUMS` modifié, autre clé, version absente refusés ; conteneur conservé et commande de suppression affichée si l'installation échoue.
+- Vérification de la vraie version 1.2.0 avec la vraie clé de l'éditeur par la fonction du script (acceptée ; copie modifiée refusée).
+- Pas encore exécuté sur un vrai nœud Proxmox.

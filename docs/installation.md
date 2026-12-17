@@ -12,7 +12,37 @@
 
 PostgreSQL, nginx et RustDesk server sont installés par le script. Rien d'autre n'est requis.
 
-## Installation
+## Sur Proxmox VE : une commande
+
+Dans le shell d'un nœud Proxmox VE 8.4 ou plus récent (root, **Datacenter > nœud > Shell**) :
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/maxb1906/regie/main/installer/proxmox/regie-lxc.sh)"
+```
+
+Le script crée un conteneur LXC **Debian 13** non privilégié (imbrication activée, démarrage automatique) puis y installe Régie :
+
+1. vérifie le nœud : root, Proxmox VE 8.4+, amd64 ;
+2. propose **les paramètres par défaut** — 2 vCPU, 4 Go de RAM (+ 512 Mo de swap), 40 Go de disque sur `local-lvm`, pont `vmbr0` en DHCP, prochain numéro libre du cluster — ou **les paramètres avancés** : numéro, nom, ressources, stockage, IP fixe et passerelle, DNS, VLAN, nom DNS de la console, RustDesk ;
+3. contrôle les ressources : **refus** sous le minimum (1 vCPU, 2 Go de RAM, 20 Go de disque), au-delà des processeurs ou de la RAM du nœud, de l'espace libre du stockage ; **avertissement** (confirmation demandée) sous les valeurs conseillées ou si la RAM demandée dépasse celle disponible en ce moment ;
+4. télécharge la dernière version publiée et vérifie la **signature de l'éditeur** et l'empreinte de l'archive avant de créer quoi que ce soit ;
+5. télécharge le modèle `debian-13-standard` le plus récent s'il manque, crée et démarre le conteneur, met Debian à jour ;
+6. lance `install.sh` dans le conteneur avec l'adresse IP du conteneur (ou le nom DNS choisi) : le **mot de passe administrateur s'affiche une seule fois** à l'écran.
+
+Une **IP fixe** (ou une réservation DHCP sur le routeur) est conseillée : les agents se connectent à cette adresse. Sans menu, par exemple pour une IP fixe :
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/maxb1906/regie/main/installer/proxmox/regie-lxc.sh)" _ --yes \
+  --ip 192.168.1.30/24 --gateway 192.168.1.1 --dns 192.168.1.2
+```
+
+Toutes les options : `… _ --help`. Sans accès à GitHub depuis le nœud : `--from DOSSIER` avec l'archive, `SHA256SUMS-<version>` et sa signature `.sig`. En cas d'échec après la création, le conteneur est conservé pour diagnostic (`pct enter <id>`, `journalctl -u regie`) ; le supprimer avec `pct stop <id>; pct destroy <id> --purge`.
+
+Les mises à jour se font ensuite depuis la console (voir plus bas), sans jeton.
+
+## Sur un serveur Linux existant
+
+### Installation
 
 Copier l'archive `regie-<version>-linux-<arch>.tar.gz` sur le serveur, puis :
 
@@ -91,7 +121,7 @@ Une sauvegarde de la base est faite dans `/var/lib/regie/backups/` avant la migr
 À partir de la 1.2, **Administration > Mise à jour de Régie** détecte les nouvelles versions publiées sur le dépôt GitHub et les installe en un clic (même procédure que ci-dessus : sauvegarde, migration, redémarrage ; retour à l'ancienne version en cas d'échec).
 
 1. Une installation 1.1 passe **une fois** à la 1.2 à la main (commandes ci-dessus) : c'est ce qui installe le service `regie-update`.
-2. Dépôt privé : sur GitHub, **Settings > Developer settings > Fine-grained tokens > Generate new token**, accès au seul dépôt `maxb1906/regie`, permission **Contents : Read-only**, durée d'un an au plus. Coller le jeton dans **Mise à jour de Régie > Source des versions** : il est chiffré en base et jamais réaffiché. Le noter dans le gestionnaire de mots de passe avec sa date d'expiration.
+2. Le dépôt `maxb1906/regie` est public depuis la 1.3 : **aucun jeton n'est nécessaire**. Un jeton enregistré en 1.2 peut être supprimé (**Mise à jour de Régie > Supprimer le jeton**) ; il ne sert plus que pour un dépôt privé (fork) : jeton à granularité fine, **Contents : Read-only** sur ce seul dépôt.
 3. **Vérifier maintenant**, puis **Mettre à jour vers X.Y.Z** (le numéro de version est demandé en confirmation).
 
 Sécurité : le serveur (sans privilège) télécharge l'archive et vérifie la signature de l'éditeur (clé publique compilée dans Régie) ; il dépose une demande que le service root `regie-update` revérifie entièrement (signature, empreinte, version strictement plus récente, architecture) avant d'installer. Une archive non signée par l'éditeur, modifiée, ou plus ancienne est refusée. Le déroulé est conservé dans `/var/lib/regie/updates/<version>/install.log`.

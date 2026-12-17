@@ -26,12 +26,12 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U regie" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
           cache-dependency-path: '**/go.sum'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -52,5 +52,7 @@ jobs:
           cd server && go build -o ../bin/regie-server ./cmd/regie-server && cd ..
           ./bin/regie-server -config deploy/dev/regie.dev.yaml migrate
       - name: Scripts (syntaxe)
-        run: bash -n installer/install.sh && bash -n scripts/release.sh && bash -n scripts/publish.sh
+        run: bash -n installer/install.sh && bash -n installer/proxmox/regie-lxc.sh && bash -n scripts/release.sh && bash -n scripts/publish.sh
+      - name: Installeur Proxmox (nœud simulé)
+        run: bash tests/proxmox/regie-lxc.test.sh
 
