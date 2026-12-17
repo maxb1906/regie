@@ -8,4 +8,5 @@ export default defineFeature({
     { path: 'jobs', component: lazy(() => import('./JobsPage')), perm: 'jobs.read' },
     { path: 'jobs/:id', component: lazy(() => import('./JobPage')), perm: 'jobs.read' },
   ],
+  widgets: [{ id: 'jobs.recent', label: 'Actions récentes', description: 'Derniers jobs lancés sur le parc.', perm: 'jobs.read', size: 2, order: 40, component: lazy(() => import('./widgets').then((m) => ({ default: m.RecentJobs }))) }],
 })

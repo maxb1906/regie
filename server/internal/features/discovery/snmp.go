@@ -217,24 +217,36 @@ func pduString(p gosnmp.SnmpPDU) string {
 	}
 }
 
-// SysInfo : sysDescr et sysName d'un équipement (diagnostic 1.5).
-func SysInfo(ip string, c SNMPCred) (descr, name string, err error) {
+// SysSummary : identité SNMP d'un équipement (diagnostic 1.5).
+type SysSummary struct {
+	Descr      string `json:"sys_descr"`
+	Name       string `json:"sys_name"`
+	Interfaces int    `json:"interfaces"`
+}
+
+// SysInfo : sysDescr, sysName et ifNumber d'un équipement.
+func SysInfo(ip string, c SNMPCred) (SysSummary, error) {
+	var out SysSummary
 	g := newSNMP(ip, c)
 	if err := g.Connect(); err != nil {
-		return "", "", err
+		return out, err
 	}
 	defer g.Conn.Close()
-	res, err := g.Get([]string{"1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.5.0"})
+	res, err := g.Get([]string{"1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.2.1.0"})
 	if err != nil {
-		return "", "", err
+		return out, err
 	}
 	for _, v := range res.Variables {
 		switch strings.TrimPrefix(v.Name, ".") {
 		case "1.3.6.1.2.1.1.1.0":
-			descr = pduString(v)
+			out.Descr = pduString(v)
 		case "1.3.6.1.2.1.1.5.0":
-			name = pduString(v)
+			out.Name = pduString(v)
+		case "1.3.6.1.2.1.2.1.0":
+			if n := gosnmp.ToBigInt(v.Value); n != nil {
+				out.Interfaces = int(n.Int64())
+			}
 		}
 	}
-	return descr, name, nil
+	return out, nil
 }

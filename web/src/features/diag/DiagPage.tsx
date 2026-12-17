@@ -35,11 +35,12 @@ export default function DiagPage() {
   const [to, setTo] = useState('')
   const [smtp, setSmtp] = useState<any>(null)
   const [ldap, setLdap] = useState<any>(null)
+  const [ldapUser, setLdapUser] = useState({ username: '', password: '' })
   const [rd, setRd] = useState<any>(null)
   const [snmp, setSnmp] = useState({ ip: '', credential_id: '', community: '' })
   const [snmpRes, setSnmpRes] = useState<any>(null)
   const [machine, setMachine] = useState('')
-  const [winJob, setWinJob] = useState('')
+  const [winJob, setWinJob] = useState<any>(null)
   const a = useAction()
   const d = s.data
 
@@ -61,12 +62,37 @@ export default function DiagPage() {
         </Check>
 
         <Check title="Annuaire (LDAP / Active Directory)" hint={d?.ldap?.url ? `${d.ldap.url}${d.ldap.enabled ? '' : ' (désactivé)'}` : <>Annuaire non configuré : <Link to="/users">Utilisateurs</Link>.</>}>
+          <Field label="Compte à vérifier (facultatif)" hint="Avec son mot de passe : groupes trouvés et rôle Régie qui en découlerait, sans ouvrir de session. Rien n’est enregistré.">
+            <div className="row" style={{ gap: 6 }}>
+              <Input placeholder="identifiant" autoComplete="off" value={ldapUser.username} onChange={(e) => setLdapUser({ ...ldapUser, username: e.target.value })} />
+              <Input type="password" placeholder="mot de passe" autoComplete="new-password" value={ldapUser.password} onChange={(e) => setLdapUser({ ...ldapUser, password: e.target.value })} />
+            </div>
+          </Field>
           <div className="row">
-            <Button busy={a.busy} disabled={!d?.ldap?.url} onClick={() => a.run(async () => setLdap(await api.post('/api/settings/ldap/test', {})))}>
-              Tester la connexion
+            <Button
+              busy={a.busy}
+              disabled={!d?.ldap?.url || (!!ldapUser.username && !ldapUser.password)}
+              onClick={() =>
+                a.run(async () => {
+                  setLdap(await api.post('/api/settings/ldap/test', ldapUser.username ? ldapUser : {}))
+                  setLdapUser({ ...ldapUser, password: '' })
+                })
+              }
+            >
+              {ldapUser.username ? 'Vérifier le compte' : 'Tester la connexion'}
             </Button>
           </div>
-          <Result r={ldap && { ...ldap, detail: ldap.ok ? 'Connexion et liaison du compte de service réussies.' : '' }} />
+          <Result r={ldap && { ...ldap, detail: ldap.ok ? (ldap.dn ? `${ldap.display_name || ldap.dn} → rôle ${ldap.role}${ldap.all_groups ? ' (tous les groupes)' : ''}` : 'Connexion et liaison du compte de service réussies.') : '' }} />
+          {ldap?.member_of?.length > 0 && (
+            <details>
+              <summary className="small">{ldap.member_of.length} groupe(s) dans l’annuaire</summary>
+              <ul className="small mono">
+                {ldap.member_of.map((g: string) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </Check>
 
         <Check title="Prise en main (RustDesk)" hint={d?.rustdesk?.id_server ? `Serveur ID ${d.rustdesk.id_server}, relais ${d.rustdesk.relay_server || 'identique'}` : <>Serveur RustDesk non configuré : <Link to="/remote">Prise en main</Link>.</>}>
@@ -87,6 +113,7 @@ export default function DiagPage() {
                   </li>
                 ))}
               </ul>
+              {!rd.key && <Notice tone="warn">Clé publique du serveur RustDesk absente : les postes ne pourront pas s’y connecter.</Notice>}
               <p className="muted small">{rd.note}</p>
             </>
           )}
@@ -113,7 +140,7 @@ export default function DiagPage() {
               Interroger
             </Button>
           </div>
-          <Result r={snmpRes && { ...snmpRes, detail: snmpRes.ok ? `${snmpRes.sys_name || '(sans nom)'} — ${snmpRes.sys_descr}` : '' }} />
+          <Result r={snmpRes && { ...snmpRes, detail: snmpRes.ok ? `${snmpRes.sys_name || '(sans nom)'} — ${snmpRes.sys_descr} — ${snmpRes.interfaces} interface(s)` : '' }} />
         </Check>
 
         <Check title="Poste Windows" hint="winget pour le compte SYSTEM, session utilisateur, RustDesk et BitLocker, par un script en lecture seule.">
@@ -125,13 +152,13 @@ export default function DiagPage() {
             />
           </Field>
           <div className="row">
-            <Button busy={a.busy} disabled={!machine} onClick={() => a.run(async () => setWinJob((await api.post<any>('/api/diag/windows', { machine_id: machine })).job_id))}>
+            <Button busy={a.busy} disabled={!machine} onClick={() => a.run(async () => setWinJob(await api.post<any>('/api/diag/windows', { machine_id: machine })))}>
               Lancer le contrôle
             </Button>
           </div>
           {winJob && (
             <Notice tone="ok">
-              Contrôle envoyé. <Link to={`/jobs/${winJob}`}>Voir le résultat dans le job</Link>
+              Contrôle envoyé. <Link to={`/jobs/${winJob.job_id}`}>Voir le résultat dans le job</Link>. Mises à jour winget déjà remontées : {winJob.winget_system} pour la machine, {winJob.winget_user} pour le profil de l’utilisateur.
             </Notice>
           )}
         </Check>

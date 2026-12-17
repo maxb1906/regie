@@ -144,7 +144,7 @@ func (f *feature) rustdesk(w http.ResponseWriter, r *http.Request) {
 		conn.Close()
 		c.OK = true
 	}
-	core.OK(w, map[string]any{"ports": checks, "note": "Le port 21116 doit aussi être ouvert en UDP (non vérifiable par connexion TCP)."})
+	core.OK(w, map[string]any{"ports": checks, "key": rd.Key != "", "note": "Le port 21116 doit aussi être ouvert en UDP (non vérifiable par connexion TCP)."})
 }
 
 func (f *feature) snmp(w http.ResponseWriter, r *http.Request) {
@@ -175,8 +175,8 @@ func (f *feature) snmp(w http.ResponseWriter, r *http.Request) {
 		cred.Community = "public"
 	}
 	start := time.Now()
-	descr, name, err := discovery.SysInfo(ip.String(), cred)
-	res := map[string]any{"ok": err == nil, "ms": time.Since(start).Milliseconds(), "version": cred.Version, "sys_descr": descr, "sys_name": name}
+	sum, err := discovery.SysInfo(ip.String(), cred)
+	res := map[string]any{"ok": err == nil, "ms": time.Since(start).Milliseconds(), "version": cred.Version, "sys_descr": sum.Descr, "sys_name": sum.Name, "interfaces": sum.Interfaces}
 	if err != nil {
 		res["error"] = core.ShortNetError(err)
 	}
@@ -228,5 +228,9 @@ func (f *feature) windows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = f.d.Audit.Record(ctx, "diag.windows", "", in.MachineID, map[string]any{"job_id": jobID})
-	core.OK(w, map[string]any{"job_id": jobID})
+	// Mises à jour winget déjà remontées (système et profil utilisateur).
+	var sys, user int
+	_ = f.d.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE patch_id LIKE 'winget:%'), count(*) FILTER (WHERE patch_id LIKE 'winget-user:%')
+		FROM patches_missing WHERE machine_id::text = `, in.MachineID).Scan(&sys, &user)
+	core.OK(w, map[string]any{"job_id": jobID, "winget_system": sys, "winget_user": user})
 }

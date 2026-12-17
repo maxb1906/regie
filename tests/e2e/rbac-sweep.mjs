@@ -23,6 +23,11 @@ const PUBLIC = new Set([
   'POST /api/portal/forgot', 'POST /api/portal/reset',
 ])
 
+// Écritures personnelles permises en lecture seule (toujours 401 sans session) :
+// préférences d'affichage du compte, jeton d'API limité aux droits du compte,
+// rapport PDF construit à partir de données que le compte peut déjà lire.
+const SELF = new Set(['PUT /api/prefs/{key}', 'DELETE /api/prefs/{key}', 'POST /api/tokens', 'POST /api/reports/generate'])
+
 function routes() {
   const root = new URL('../../server/internal/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
   const out = new Set()
@@ -78,7 +83,7 @@ for (const [m, p] of routes()) {
   const key = `${m} ${p}`
   const s0 = await call(m, p, null)
   if (!PUBLIC.has(key) && s0 !== 401) gap(`sans session ${key} → ${s0}`)
-  if (m !== 'GET' && !p.startsWith('/api/portal/') && !p.startsWith('/api/auth/')) {
+  if (m !== 'GET' && !SELF.has(key) && !p.startsWith('/api/portal/') && !p.startsWith('/api/auth/')) {
     const s1 = await call(m, p, ro)
     if (s1 !== 403 && s1 !== 404) gap(`lecture seule ${key} → ${s1}`)
   }
