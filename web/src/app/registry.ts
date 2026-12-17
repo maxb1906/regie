@@ -87,6 +87,14 @@ export interface Machine {
   enrolled_at: string
   model: string | null
   serial: string | null
+  // Colonnes facultatives (1.4.1)
+  manufacturer?: string | null
+  cpu_model?: string | null
+  memory_bytes?: number | null
+  is_virtual?: boolean | null
+  domain?: string | null
+  boot_time?: number | null
+  disk_max_pct?: number | null
 }
 
 const featureModules = import.meta.glob<{ default: FeatureDef }>('../features/*/index.tsx', { eager: true })

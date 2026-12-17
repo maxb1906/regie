@@ -120,3 +120,21 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - Typage et build de la console, serveur reconstruit.
 - Parcours dans un navigateur sur une instance vide : les 7 onglets, retour à la dernière page, onglet actif recliqué, fiches machine, ticket, CI et action, `/account` et adresse inconnue (aucun onglet allumé), thème sombre, téléphone (375 px).
 - Comptes de test : « approbateur CAB » (Ticketing et CMDB seulement ; une dernière page réservée aux administrateurs renvoie à la première page du module) et « lecture seule » (pas d'onglet Administration).
+
+## Version 1.4.1
+
+| Contenu livré | Écarts |
+|---|---|
+| Correctif : tableau Réseau de la vue d'ensemble contenu dans son panneau (une adresse par ligne, coupure des IPv6 longues ; plus aucun panneau de grille ne déborde de sa colonne) | — |
+| Préférences d'affichage par utilisateur, côté serveur : fonctionnalité `prefs`, table `user_prefs` (migration `2600`), `GET/PUT/DELETE /api/prefs/{clé}` limitées au compte connecté | — |
+| Liste des machines : 13 colonnes facultatives tirées de l'inventaire (site, architecture, domaine, fabricant, modèle, série, type, processeur, mémoire installée, disque le plus plein, démarrage, version d'agent, enrôlement), toutes triables ; bouton « Colonnes », choix enregistré dans la préférence `machines.columns` (`web/src/features/machines/columns.ts`) | — |
+| Agent Linux : paquet source dans l'inventaire (`source_name`, `source_version` : dpkg `${source:*}`, rpm `%{SOURCERPM}` + époque) ; retour au format 1.4.0 si dpkg ne connaît pas ces champs | Agents antérieurs : nom du paquet binaire, correspondance partielle |
+| CVE : fonctionnalité `vuln` (migration `2700`), paquets source par machine tirés de `inventory.data`, interrogation d'OSV (`/v1/querybatch` par lots de 500 avec pagination, fiches en cache rechargées si modifiées), version corrective, score CVSS 3 calculé ; passage toutes les 10 min, chaque paquet revérifié après 24 h ; réglage `vuln.settings` (administrateur) | Debian, Ubuntu, Rocky, Alma seulement ; Windows et macOS non couverts par OSV ; CVSS 4 non calculé |
+| Mises à jour : parties « Logiciels » (liste existante) et « CVE » dans l'onglet de la machine et dans la page du parc (onglet CVE : filtres, machines par CVE, lancement manuel, activation) | — |
+
+### Vérifications faites (1.4.1)
+
+- Tests Go : `vuln` (écosystèmes, CVSS 3, lecture d'une fiche Debian réelle, paquets d'un inventaire, client OSV avec pagination et erreurs HTTP sur un faux serveur), `prefs` (clés), agent `ParseSourceRPM` ; `node --test` des colonnes (8 cas, ajouté à la CI) ; typage et build de la console ; vet de l'agent pour Windows, Linux et macOS.
+- `tests/e2e/v141.mjs` (44 vérifications) sur une instance de test vide garnie de `tests/e2e/v141-seed.sql`, avec le vrai OSV : préférences isolées entre comptes, nouvelles colonnes et tri, droits (lecture seule), analyse complète (128 CVE sur la Debian 13 de test, dont 96 corrigeables ; CVE-2024-6387 trouvée, corrigée en `1:9.7p1-7`, score 8,1), Windows signalé non couvert, désactivation.
+- Navigateur : tableau Réseau mesuré dans son panneau, sélecteur de colonnes et conservation après rechargement, parties Logiciels et CVE de la machine, onglet CVE du parc.
+

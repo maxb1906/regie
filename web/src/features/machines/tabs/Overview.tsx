@@ -83,6 +83,7 @@ export default function Overview({ machine }: { machine: Machine }) {
         />
       </Panel>
       <Panel title="Disques">
+        <div className="table-wrap">
         <table className="table table-dense">
           <thead>
             <tr>
@@ -107,8 +108,10 @@ export default function Overview({ machine }: { machine: Machine }) {
             ))}
           </tbody>
         </table>
+      </div>
       </Panel>
       <Panel title="Réseau">
+        <div className="table-wrap">
         <table className="table table-dense">
           <thead>
             <tr>
@@ -121,12 +124,13 @@ export default function Overview({ machine }: { machine: Machine }) {
             {(inv.network ?? []).map((n: any) => (
               <tr key={n.name}>
                 <td>{n.name}</td>
-                <td className="mono">{n.ips?.join(', ') || '—'}</td>
-                <td className="mono">{n.mac || '—'}</td>
+                <td className="mono cell-wrap">{n.ips?.length ? n.ips.map((ip: string) => <div key={ip}>{ip}</div>) : '—'}</td>
+                <td className="mono nowrap">{n.mac || '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
       </Panel>
       {machine.notes && (
         <Panel title="Notes">

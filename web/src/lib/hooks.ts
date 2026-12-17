@@ -66,3 +66,32 @@ export function useStored<T>(key: string, initial: T) {
   }, [key, v])
   return [v, setV] as const
 }
+
+/**
+ * Préférence d'affichage enregistrée sur le serveur, propre au compte connecté
+ * (1.4.1). `value` vaut `undefined` tant qu'elle n'est pas chargée, `null` si
+ * jamais enregistrée. `save(null)` revient au choix par défaut.
+ */
+export function usePref<T>(key: string) {
+  const [value, setValue] = useState<T | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    api
+      .get<{ value: T | null }>(`/api/prefs/${encodeURIComponent(key)}`)
+      .then((r) => live && setValue(r.value ?? null))
+      .catch(() => live && setValue(null))
+    return () => {
+      live = false
+    }
+  }, [key])
+  const save = useCallback(
+    async (v: T | null) => {
+      setValue(v)
+      const url = `/api/prefs/${encodeURIComponent(key)}`
+      if (v === null) await api.del(url)
+      else await api.put(url, { value: v })
+    },
+    [key],
+  )
+  return [value, save] as const
+}

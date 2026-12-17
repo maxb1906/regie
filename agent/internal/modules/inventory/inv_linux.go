@@ -57,7 +57,12 @@ func InstalledSoftware(ctx context.Context) []proto.Software {
 	inv := &proto.Inventory{Software: []proto.Software{}}
 	switch {
 	case platform.Has("dpkg-query"):
-		if r, err := platform.Run(ctx, "dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${Maintainer}\n"); err == nil {
+		r, err := platform.Run(ctx, "dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${Maintainer}\t${source:Package}\t${source:Version}\n")
+		if err != nil || r.ExitCode != 0 {
+			// dpkg trop ancien pour les champs « source:* » : format de la 1.4.0.
+			r, err = platform.Run(ctx, "dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${Maintainer}\n")
+		}
+		if err == nil {
 			for _, l := range strings.Split(r.Output, "\n") {
 				f := strings.Split(l, "\t")
 				if len(f) >= 3 && strings.HasPrefix(f[0], "ii") {
@@ -65,12 +70,16 @@ func InstalledSoftware(ctx context.Context) []proto.Software {
 					if len(f) > 3 {
 						pub = f[3]
 					}
-					inv.Software = append(inv.Software, proto.Software{Name: f[1], Version: f[2], Publisher: pub, Source: "dpkg"})
+					sw := proto.Software{Name: f[1], Version: f[2], Publisher: pub, Source: "dpkg"}
+					if len(f) > 5 {
+						sw.SourceName, sw.SourceVersion = f[4], f[5]
+					}
+					inv.Software = append(inv.Software, sw)
 				}
 			}
 		}
 	case platform.Has("rpm"):
-		if r, err := platform.Run(ctx, "rpm", "-qa", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{VENDOR}\n"); err == nil {
+		if r, err := platform.Run(ctx, "rpm", "-qa", "--qf", "%{NAME}\t%{VERSION}-%{RELEASE}\t%{VENDOR}\t%{SOURCERPM}\t%{EPOCH}\n"); err == nil {
 			for _, l := range strings.Split(r.Output, "\n") {
 				f := strings.Split(l, "\t")
 				if len(f) >= 2 && f[0] != "" && f[0] != "gpg-pubkey" {
@@ -78,7 +87,11 @@ func InstalledSoftware(ctx context.Context) []proto.Software {
 					if len(f) > 2 && f[2] != "(none)" {
 						pub = f[2]
 					}
-					inv.Software = append(inv.Software, proto.Software{Name: f[0], Version: f[1], Publisher: pub, Source: "rpm"})
+					sw := proto.Software{Name: f[0], Version: f[1], Publisher: pub, Source: "rpm"}
+					if len(f) > 4 {
+						sw.SourceName, sw.SourceVersion = ParseSourceRPM(f[3], f[4])
+					}
+					inv.Software = append(inv.Software, sw)
 				}
 			}
 		}

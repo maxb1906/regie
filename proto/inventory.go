@@ -65,6 +65,10 @@ type Software struct {
 	Version   string `json:"version,omitempty"`
 	Publisher string `json:"publisher,omitempty"`
 	Source    string `json:"source,omitempty"` // msi, registry, dpkg, rpm, app…
+	// Paquet source Linux (1.4.1, dpkg et rpm) : nom et version utilisés par la
+	// base de vulnérabilités OSV. Vides pour les autres sources.
+	SourceName    string `json:"source_name,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
 }
 
 // SecurityState : état de sécurité de base (repris par la supervision).

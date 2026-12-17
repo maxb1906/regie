@@ -14,6 +14,7 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/monitoring"
 	_ "github.com/maxb1906/regie/server/internal/features/patch"
 	_ "github.com/maxb1906/regie/server/internal/features/portal"
+	_ "github.com/maxb1906/regie/server/internal/features/prefs"
 	_ "github.com/maxb1906/regie/server/internal/features/remote"
 	_ "github.com/maxb1906/regie/server/internal/features/scripts"
 	_ "github.com/maxb1906/regie/server/internal/features/shell"
@@ -21,4 +22,5 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/topology"
 	_ "github.com/maxb1906/regie/server/internal/features/updatepolicy"
 	_ "github.com/maxb1906/regie/server/internal/features/upgrade"
+	_ "github.com/maxb1906/regie/server/internal/features/vuln"
 )

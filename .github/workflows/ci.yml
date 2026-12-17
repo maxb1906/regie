@@ -38,7 +38,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Console
         working-directory: web
-        run: npm ci && npx tsc -p tsconfig.json --noEmit && node --test src/app/modules.test.ts && npx vite build
+        run: npm ci && npx tsc -p tsconfig.json --noEmit && node --test src/app/modules.test.ts src/features/machines/columns.test.ts && npx vite build
       - name: gofmt
         run: test -z "$(gofmt -l proto server agent tools)" || (gofmt -l proto server agent tools; exit 1)
       - name: go vet

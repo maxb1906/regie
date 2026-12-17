@@ -2098,3 +2098,29 @@ button.link {
   border-color: var(--projecteur);
   font-weight: 700;
 }
+
+/* 1.4.1 : un panneau de grille ne déborde plus de sa colonne (fiche machine, Réseau). */
+.grid-2 > *,
+.grid-3 > * {
+  min-width: 0;
+}
+.cell-wrap {
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.columns-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 16px;
+  margin-top: 12px;
+}
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 60ch;
+}

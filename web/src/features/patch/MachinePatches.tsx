@@ -7,6 +7,7 @@ import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Empty, ErrorBox, Loading, Notice, Panel, useAction } from '@/components/ui'
 import { categoryLabel, Decision, InstallModal } from './common'
+import { MachineCves } from './cves'
 
 export default function MachinePatches({ machine }: { machine: Machine }) {
   const { can } = useAuth()
@@ -24,7 +25,7 @@ export default function MachinePatches({ machine }: { machine: Machine }) {
       {d.pending_reboot && <Notice tone="warn">Un redémarrage est en attente pour terminer l’installation de mises à jour.</Notice>}
       <Panel
         flush
-        title={d.scanned_at ? `${missing.length} mise(s) à jour manquante(s)` : 'Mises à jour'}
+        title={d.scanned_at ? `Logiciels : ${missing.length} mise(s) à jour manquante(s)` : 'Logiciels'}
         actions={
           <>
             <span className="muted small">{d.scanned_at ? `Recherche du ${dateTime(d.scanned_at)} (${d.source})` : 'Jamais recherché'}</span>
@@ -77,6 +78,7 @@ export default function MachinePatches({ machine }: { machine: Machine }) {
           />
         )}
       </Panel>
+      <MachineCves machine={machine} />
       {install && <InstallModal targets={{ machine_ids: [machine.id] }} ids={install.ids} label={install.label} onClose={() => { setInstall(null); r.reload() }} />}
     </div>
   )

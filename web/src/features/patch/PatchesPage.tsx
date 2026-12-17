@@ -8,6 +8,7 @@ import { DataTable } from '@/components/DataTable'
 import { describeTargets, TargetPicker, targetsEmpty, type Targets } from '@/components/TargetPicker'
 import { Badge, Button, Check, Confirm, ErrorBox, Field, IconButton, Input, Meter, Modal, PageHeader, Panel, SearchBox, Select, Tabs, useAction } from '@/components/ui'
 import { categoryLabel, Decision, InstallModal, rebootOptions } from './common'
+import { FleetCves } from './cves'
 
 const days = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 
@@ -424,18 +425,19 @@ function Windows() {
   )
 }
 
-type TabId = 'compliance' | 'updates' | 'approvals' | 'windows'
+type TabId = 'compliance' | 'updates' | 'cves' | 'approvals' | 'windows'
 
 export default function PatchesPage() {
   const [params, setParams] = useSearchParams()
   const tab = (params.get('tab') as TabId) || 'compliance'
   return (
     <div className="page">
-      <PageHeader title="Mises à jour système" subtitle="Windows Update, apt, dnf et softwareupdate : recherche toutes les 12 h, approbation, puis installation en fenêtre de maintenance." />
+      <PageHeader title="Mises à jour système" subtitle="Windows Update, apt, dnf et softwareupdate : recherche toutes les 12 h, approbation, puis installation en fenêtre de maintenance. CVE des paquets Linux d’après la base OSV." />
       <Tabs
         tabs={[
           { id: 'compliance', label: 'Conformité' },
-          { id: 'updates', label: 'Mises à jour manquantes' },
+          { id: 'updates', label: 'Logiciels' },
+          { id: 'cves', label: 'CVE' },
           { id: 'approvals', label: 'Approbations' },
           { id: 'windows', label: 'Fenêtres de maintenance' },
         ]}
@@ -444,6 +446,7 @@ export default function PatchesPage() {
       />
       {tab === 'compliance' && <Compliance />}
       {tab === 'updates' && <Updates />}
+      {tab === 'cves' && <FleetCves />}
       {tab === 'approvals' && <Approvals />}
       {tab === 'windows' && <Windows />}
     </div>

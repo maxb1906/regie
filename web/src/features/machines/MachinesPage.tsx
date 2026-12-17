@@ -1,13 +1,43 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, qs, type Paged } from '@/lib/api'
-import { useApi, useDebounced } from '@/lib/hooks'
-import { ago, osLabel } from '@/lib/format'
+import { useApi, useDebounced, usePref } from '@/lib/hooks'
+import { ago, bytes, dateTime, osLabel } from '@/lib/format'
 import type { Machine } from '@/app/registry'
 import { useAuth } from '@/app/auth'
 import { DataTable, Pager, type Column, type Sort } from '@/components/DataTable'
-import { Button, ErrorBox, Meter, OnlineDot, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
+import { Button, Check, ErrorBox, Meter, Modal, OnlineDot, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
 import { RunScriptModal } from '@/features/scripts/RunScriptModal'
+import { machineColumnDefs, PREF_KEY, toggleColumn, visibleColumns } from './columns'
+
+const none = <span className="muted">—</span>
+
+/** Choix des colonnes affichées, enregistré pour le compte connecté. */
+function ColumnsModal({ visible, onChange, onReset, onClose }: { visible: string[]; onChange: (cols: string[]) => void; onReset: () => void; onClose: () => void }) {
+  return (
+    <Modal
+      title="Colonnes affichées"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onReset}>
+            Rétablir par défaut
+          </Button>
+          <Button variant="primary" onClick={onClose}>
+            Fermer
+          </Button>
+        </>
+      }
+    >
+      <p className="muted small">Ce choix est enregistré pour votre compte et vous suit sur tous vos postes.</p>
+      <div className="columns-grid">
+        {machineColumnDefs.map((c) =>
+          c.fixed ? null : <Check key={c.id} label={c.label} checked={visible.includes(c.id)} onChange={(on) => onChange(toggleColumn(visible, c.id, on))} />,
+        )}
+      </div>
+    </Modal>
+  )
+}
 
 export default function MachinesPage() {
   const [params, setParams] = useSearchParams()
@@ -19,6 +49,9 @@ export default function MachinesPage() {
   const [sort, setSort] = useState<Sort>({ key: 'hostname', dir: 'asc' })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [runOpen, setRunOpen] = useState(false)
+  const [colsOpen, setColsOpen] = useState(false)
+  const [savedCols, saveCols] = usePref<string[]>(PREF_KEY)
+  const visible = visibleColumns(savedCols)
   const { run, busy } = useAction()
   const filters = {
     group_id: params.get('group_id') ?? '',
@@ -37,7 +70,7 @@ export default function MachinesPage() {
   const query = qs({ q: dq, ...filters, page, per_page: 50, sort: sort.key, dir: sort.dir })
   const list = useApi<Paged<Machine>>(`/api/machines${query}`, { interval: 30000 })
 
-  const cols: Column<Machine>[] = [
+  const allCols: Column<Machine>[] = [
     {
       key: 'hostname',
       label: 'Machine',
@@ -62,12 +95,28 @@ export default function MachinesPage() {
         </div>
       ),
     },
+    { key: 'site', label: 'Site', sortable: true, render: (m) => m.site_name ?? none },
+    { key: 'arch', label: 'Architecture', sortable: true, render: (m) => m.arch || none },
+    { key: 'domain', label: 'Domaine', sortable: true, render: (m) => m.domain ?? none },
+    { key: 'manufacturer', label: 'Fabricant', sortable: true, render: (m) => m.manufacturer ?? none },
+    { key: 'model', label: 'Modèle', sortable: true, render: (m) => m.model || none },
+    { key: 'serial', label: 'Numéro de série', sortable: true, render: (m) => (m.serial ? <span className="mono">{m.serial}</span> : none) },
+    { key: 'virtual', label: 'Type', sortable: true, render: (m) => (m.is_virtual == null ? none : m.is_virtual ? 'Virtuelle' : 'Physique') },
+    { key: 'cpu_model', label: 'Processeur', sortable: true, render: (m) => m.cpu_model ?? none },
+    { key: 'memory', label: 'Mémoire installée', sortable: true, align: 'right', render: (m) => (m.memory_bytes ? bytes(m.memory_bytes) : none) },
+    { key: 'disk', label: 'Disque le plus plein', sortable: true, render: (m) => (m.disk_max_pct == null ? none : <Meter value={m.disk_max_pct} warn={85} bad={95} />) },
+    { key: 'boot_time', label: 'Démarrée le', sortable: true, render: (m) => (m.boot_time ? dateTime(m.boot_time) : none) },
+    { key: 'agent_version', label: 'Version de l’agent', sortable: true, render: (m) => <span className="mono">{m.agent_version || '—'}</span> },
+    { key: 'enrolled_at', label: 'Enrôlée le', sortable: true, render: (m) => dateTime(m.enrolled_at) },
     { key: 'ip', label: 'Adresse IP', sortable: true, render: (m) => <span className="mono">{m.ip || '—'}</span> },
     { key: 'user', label: 'Utilisateur', sortable: true, render: (m) => m.logged_user || <span className="muted">—</span> },
     { key: 'cpu', label: 'CPU', sortable: true, render: (m) => (m.online ? <Meter value={m.cpu_pct} /> : <span className="muted">—</span>) },
-    { key: 'mem', label: 'Mémoire', sortable: true, render: (m) => (m.online ? <Meter value={m.mem_pct} /> : <span className="muted">—</span>) },
+    { key: 'mem', label: 'Mémoire utilisée', sortable: true, render: (m) => (m.online ? <Meter value={m.mem_pct} /> : <span className="muted">—</span>) },
     { key: 'last_seen', label: 'Dernier contact', sortable: true, render: (m) => (m.online ? <span className="muted">maintenant</span> : ago(m.last_seen)) },
   ]
+
+  const byKey = new Map(allCols.map((c) => [c.key, c]))
+  const cols = visible.map((k) => byKey.get(k)).filter((c): c is Column<Machine> => !!c)
 
   const ids = [...selected]
   return (
@@ -128,6 +177,10 @@ export default function MachinesPage() {
             ]}
             style={{ width: 'auto' }}
           />
+          <div className="spacer" />
+          <Button icon="settings" onClick={() => setColsOpen(true)} disabled={savedCols === undefined}>
+            Colonnes
+          </Button>
           {filters.software && (
             <button className="chip" onClick={() => setFilter('software', '')}>
               Logiciel : {filters.software} ✕
@@ -178,6 +231,14 @@ export default function MachinesPage() {
         />
         {list.data && <Pager page={page} perPage={50} total={list.data.total} onPage={setPage} />}
       </Panel>
+      {colsOpen && (
+        <ColumnsModal
+          visible={visible}
+          onChange={(c) => saveCols(c).catch(() => undefined)}
+          onReset={() => saveCols(null).catch(() => undefined)}
+          onClose={() => setColsOpen(false)}
+        />
+      )}
       {runOpen && <RunScriptModal targets={{ machine_ids: ids }} onClose={() => setRunOpen(false)} />}
     </div>
   )

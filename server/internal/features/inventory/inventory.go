@@ -354,18 +354,44 @@ type MachineView struct {
 	EnrolledAt   time.Time  `json:"enrolled_at"`
 	Model        *string    `json:"model"`
 	Serial       *string    `json:"serial"`
+	// Colonnes facultatives de la liste (1.4.1), tirées du dernier inventaire.
+	Manufacturer *string  `json:"manufacturer"`
+	CPUModel     *string  `json:"cpu_model"`
+	MemoryBytes  *int64   `json:"memory_bytes"`
+	IsVirtual    *bool    `json:"is_virtual"`
+	Domain       *string  `json:"domain"`
+	BootTime     *int64   `json:"boot_time"`
+	DiskMaxPct   *float64 `json:"disk_max_pct"`
 }
+
+// Expressions SQL des colonnes facultatives (reprises pour le tri).
+const (
+	exprMaker    = `nullif(i.data->'hardware'->>'manufacturer','')`
+	exprCPUModel = `nullif(i.data->'hardware'->>'cpu_model','')`
+	exprMemory   = `(i.data->'hardware'->>'memory_bytes')::bigint`
+	exprVirtual  = `(i.data->'hardware'->>'is_virtual')::boolean`
+	exprDomain   = `nullif(i.data->>'domain','')`
+	exprBoot     = `nullif((i.data->'os'->>'boot_time')::bigint, 0)`
+	exprDiskMax  = `(CASE WHEN jsonb_typeof(i.data->'disks')='array' THEN (SELECT max((d->>'used_pct')::float8) FROM jsonb_array_elements(i.data->'disks') d) END)`
+)
 
 const machineCols = `m.id::text, m.hostname, m.group_id::text, g.name, s.name, m.os, m.os_name, m.os_version, m.arch, m.agent_version, m.ip,
 	m.logged_user, m.online, m.last_seen, m.cpu_pct, m.mem_pct, m.revoked, m.notes, m.enrolled_at,
-	i.data->'hardware'->>'model', i.data->'hardware'->>'serial'`
+	i.data->'hardware'->>'model', i.data->'hardware'->>'serial', ` +
+	exprMaker + `, ` + exprCPUModel + `, ` + exprMemory + `, ` + exprVirtual + `, ` + exprDomain + `, ` + exprBoot + `, ` + exprDiskMax
 
 const machineFrom = ` FROM machines m LEFT JOIN groups g ON g.id=m.group_id LEFT JOIN sites s ON s.id=g.site_id LEFT JOIN inventory i ON i.machine_id=m.id`
 
+// machineDest : destinations de Scan, dans l'ordre de machineCols.
+func machineDest(m *MachineView) []any {
+	return []any{&m.ID, &m.Hostname, &m.GroupID, &m.GroupName, &m.SiteName, &m.OS, &m.OSName, &m.OSVersion, &m.Arch, &m.AgentVersion, &m.IP,
+		&m.LoggedUser, &m.Online, &m.LastSeen, &m.CPU, &m.Mem, &m.Revoked, &m.Notes, &m.EnrolledAt, &m.Model, &m.Serial,
+		&m.Manufacturer, &m.CPUModel, &m.MemoryBytes, &m.IsVirtual, &m.Domain, &m.BootTime, &m.DiskMaxPct}
+}
+
 func scanMachine(row pgx.Row) (MachineView, error) {
 	var m MachineView
-	err := row.Scan(&m.ID, &m.Hostname, &m.GroupID, &m.GroupName, &m.SiteName, &m.OS, &m.OSName, &m.OSVersion, &m.Arch, &m.AgentVersion, &m.IP,
-		&m.LoggedUser, &m.Online, &m.LastSeen, &m.CPU, &m.Mem, &m.Revoked, &m.Notes, &m.EnrolledAt, &m.Model, &m.Serial)
+	err := row.Scan(machineDest(&m)...)
 	return m, err
 }
 
@@ -409,6 +435,9 @@ func machineFilter(r *http.Request, p *rbac.Principal) (string, []any) {
 var sortCols = map[string]string{
 	"hostname": "lower(m.hostname)", "os": "m.os_name", "last_seen": "m.last_seen", "group": "g.name",
 	"ip": "m.ip", "cpu": "m.cpu_pct", "mem": "m.mem_pct", "user": "m.logged_user", "online": "m.online",
+	"site": "s.name", "arch": "m.arch", "agent_version": "m.agent_version", "enrolled_at": "m.enrolled_at",
+	"model": "i.data->'hardware'->>'model'", "serial": "i.data->'hardware'->>'serial'", "manufacturer": exprMaker,
+	"cpu_model": exprCPUModel, "memory": exprMemory, "virtual": exprVirtual, "domain": exprDomain, "boot_time": exprBoot, "disk": exprDiskMax,
 }
 
 func orderBy(r *http.Request) string {
@@ -615,8 +644,7 @@ func (f *feature) exportCSV(w http.ResponseWriter, r *http.Request) {
 		var m MachineView
 		var cpuModel string
 		var memBytes int64
-		if err := rows.Scan(&m.ID, &m.Hostname, &m.GroupID, &m.GroupName, &m.SiteName, &m.OS, &m.OSName, &m.OSVersion, &m.Arch, &m.AgentVersion, &m.IP,
-			&m.LoggedUser, &m.Online, &m.LastSeen, &m.CPU, &m.Mem, &m.Revoked, &m.Notes, &m.EnrolledAt, &m.Model, &m.Serial, &cpuModel, &memBytes); err != nil {
+		if err := rows.Scan(append(machineDest(&m), &cpuModel, &memBytes)...); err != nil {
 			return
 		}
 		last := ""
