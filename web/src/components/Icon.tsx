@@ -29,6 +29,7 @@ const paths: Record<string, string> = {
   folder: 'M3 6h6l2 2h10v11H3z',
   file: 'M6 3h9l4 4v14H6zM14 3v5h5',
   up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11',
   moon: 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',

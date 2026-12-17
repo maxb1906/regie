@@ -19,4 +19,8 @@ export default defineFeature({
     { path: 'approvals', component: lazy(() => import('./ApprovalsPage')), perm: 'tickets.read' },
   ],
   machineTabs: [{ id: 'tickets', label: 'Tickets', order: 61, perm: 'tickets.read', component: lazy(() => import('./MachineTickets')) }],
+  widgets: [
+    { id: 'tickets.mine', label: 'Mes tickets', description: 'Vos tickets ouverts, par priorité.', perm: 'tickets.read', size: 2, order: 20, component: lazy(() => import('./widgets').then((m) => ({ default: m.MyTickets }))) },
+    { id: 'tickets.figures', label: 'Support', description: 'Incidents, demandes, non assignés et SLA dépassés.', perm: 'tickets.read', size: 2, order: 21, component: lazy(() => import('./widgets').then((m) => ({ default: m.TicketFigures }))) },
+  ],
 })

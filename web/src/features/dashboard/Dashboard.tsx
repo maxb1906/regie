@@ -1,187 +1,114 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { useApi } from '@/lib/hooks'
-import { ago, osLabel, plural } from '@/lib/format'
-import { Empty, ErrorBox, Loading, PageHeader, Panel } from '@/components/ui'
+import { Suspense, useMemo, useState } from 'react'
+import { useApi, usePref } from '@/lib/hooks'
+import { allWidgets } from '@/app/registry'
+import { Button, ErrorBox, IconButton, Loading, PageHeader, Panel, Select } from '@/components/ui'
 import { useAuth } from '@/app/auth'
+import { DashboardData } from './widgets'
+import { layout, type Slot } from './layout'
 
-interface Lamp {
-  id: string
-  hostname: string
-  online: boolean
-  group_name: string | null
-  last_seen: string | null
-}
-
-/** Plan de feu : chaque machine est un projecteur, regroupé par groupe. */
-function LightingPlot({ machines, alerts }: { machines: Lamp[]; alerts: any[] }) {
-  const navigate = useNavigate()
-  const sev: Record<string, string> = {}
-  for (const a of alerts) {
-    if (!a.machine_id) continue
-    if (a.severity === 'critical' || sev[a.machine_id] !== 'bad') sev[a.machine_id] = a.severity === 'critical' ? 'bad' : 'warn'
-  }
-  const groups = new Map<string, Lamp[]>()
-  for (const m of machines) {
-    const g = m.group_name ?? 'Sans groupe'
-    if (!groups.has(g)) groups.set(g, [])
-    groups.get(g)!.push(m)
-  }
-  const online = machines.filter((m) => m.online).length
-  return (
-    <section className="plot" aria-label="Plan de feu du parc">
-      <div className="plot-head">
-        <h2>
-          {online} sur {plural(machines.length, 'machine', 'machines')} en ligne
-        </h2>
-        <div className="plot-legend">
-          <span>
-            <i className="lamp on" style={{ width: 12, height: 12 }} /> en ligne
-          </span>
-          <span>
-            <i className="lamp warn" style={{ width: 12, height: 12, animation: 'none' }} /> alerte
-          </span>
-          <span>
-            <i className="lamp bad" style={{ width: 12, height: 12, animation: 'none' }} /> alerte critique
-          </span>
-          <span>
-            <i className="lamp" style={{ width: 12, height: 12 }} /> hors ligne
-          </span>
-        </div>
-      </div>
-      <div className={`plot-groups${machines.length > 150 ? ' dense' : ''}`}>
-        {[...groups.entries()].map(([g, list]) => (
-          <div key={g} className="plot-group" style={{ flexGrow: list.length }}>
-            <h3>
-              {g}
-              <span>
-                {list.filter((m) => m.online).length}/{list.length}
-              </span>
-            </h3>
-            <div className="lamps">
-              {list.map((m) => {
-                const state = sev[m.id] ?? (m.online ? 'on' : '')
-                return (
-                  <button
-                    key={m.id}
-                    className={`lamp ${state}`}
-                    title={`${m.hostname} — ${m.online ? 'en ligne' : `hors ligne, vu ${ago(m.last_seen)}`}${sev[m.id] ? ', alerte ouverte' : ''}`}
-                    aria-label={m.hostname}
-                    onClick={() => navigate(`/machines/${m.id}`)}
-                    style={{ padding: 0, cursor: 'pointer' }}
-                  />
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function Figure({ value, label, to, tone }: { value: number | string; label: string; to?: string; tone?: 'bad' | 'warn' }) {
-  const cls = `figure ${tone && Number(value) > 0 ? `figure-${tone}` : ''}`
-  const body = (
-    <>
-      <div className="figure-value">{typeof value === 'number' ? value.toLocaleString('fr-FR') : value}</div>
-      <div className="figure-label">{label}</div>
-    </>
-  )
-  return to ? (
-    <Link to={to} className={cls}>
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  )
-}
+const sizes = [
+  { value: '1', label: '¼' },
+  { value: '2', label: '½' },
+  { value: '4', label: 'Pleine largeur' },
+]
 
 export default function Dashboard() {
   const { can } = useAuth()
   const d = useApi<any>('/api/dashboard', { interval: 30000 })
-  const machines = useApi<Lamp[]>('/api/machines/plot', { interval: 30000 })
+  const machines = useApi<any[]>('/api/machines/plot', { interval: 30000 })
   const alerts = useApi<any[]>(can('alerts.read') ? '/api/alerts?state=open' : null, { interval: 30000 })
+  const [pref, savePref] = usePref<Slot[]>('dashboard.widgets')
+  const [edit, setEdit] = useState(false)
+  const available = useMemo(() => allWidgets.filter((w) => !w.perm || can(w.perm)), [can])
+  const slots = layout(pref, available)
+  const byId = new Map(available.map((w) => [w.id, w]))
+  const unused = available.filter((w) => !slots.some((s) => s.id === w.id))
+
+  const save = (next: Slot[]) => savePref(next).catch(() => undefined)
+  const move = (i: number, delta: number) => {
+    const next = [...slots]
+    const [s] = next.splice(i, 1)
+    next.splice(Math.max(0, Math.min(next.length, i + delta)), 0, s)
+    save(next)
+  }
 
   if (d.error) return <ErrorBox error={d.error} onRetry={d.reload} />
-  if (!d.data) return <Loading />
-  const s = d.data
-  const total = s.machines.total
+  if (!d.data || pref === undefined) return <Loading />
 
   return (
     <div className="page">
-      <PageHeader title="Tableau de bord" subtitle="État du parc, actualisé toutes les 30 secondes." />
-      {total === 0 ? (
-        <Panel>
-          <Empty title="Aucune machine enrôlée" action={can('agents.enroll') ? <Link className="btn btn-primary" to="/agents">Installer l’agent sur une machine</Link> : undefined}>
-            Créez un jeton d’enrôlement puis lancez la commande d’installation sur chaque poste ou serveur.
-          </Empty>
+      <PageHeader
+        title="Tableau de bord"
+        subtitle="État du parc, actualisé toutes les 30 secondes."
+        actions={
+          edit ? (
+            <>
+              <Button variant="ghost" onClick={() => savePref(null).catch(() => undefined)}>
+                Rétablir par défaut
+              </Button>
+              <Button variant="primary" onClick={() => setEdit(false)}>
+                Terminé
+              </Button>
+            </>
+          ) : (
+            <Button icon="settings" onClick={() => setEdit(true)}>
+              Personnaliser
+            </Button>
+          )
+        }
+      />
+      <DashboardData.Provider value={{ s: d.data, machines: machines.data ?? [], alerts: alerts.data ?? [] }}>
+        <div className={`widgets${edit ? ' editing' : ''}`}>
+          {slots.map((s, i) => {
+            const w = byId.get(s.id)!
+            const C = w.component
+            return (
+              <div key={s.id} className={`widget w-${s.size}`}>
+                {edit && (
+                  <div className="widget-bar">
+                    <strong>{w.label}</strong>
+                    <span className="row" style={{ gap: 4 }}>
+                      <Select aria-label={`Largeur de ${w.label}`} value={String(s.size)} options={sizes} onChange={(e) => save(slots.map((x) => (x.id === s.id ? { ...x, size: Number(e.target.value) as Slot['size'] } : x)))} />
+                      <IconButton icon="up" label={`Monter ${w.label}`} disabled={i === 0} onClick={() => move(i, -1)} />
+                      <IconButton icon="down" label={`Descendre ${w.label}`} disabled={i === slots.length - 1} onClick={() => move(i, 1)} />
+                      <IconButton icon="close" label={`Retirer ${w.label}`} onClick={() => save(slots.filter((x) => x.id !== s.id))} />
+                    </span>
+                  </div>
+                )}
+                <Suspense fallback={<Loading />}>
+                  <C />
+                </Suspense>
+              </div>
+            )
+          })}
+          {slots.length === 0 && !edit && (
+            <Panel>
+              <p className="muted">Aucun widget. Cliquez sur « Personnaliser » pour en ajouter.</p>
+            </Panel>
+          )}
+        </div>
+      </DashboardData.Provider>
+      {edit && (
+        <Panel title="Ajouter un widget">
+          {unused.length ? (
+            <ul className="list-plain">
+              {unused.map((w) => (
+                <li key={w.id}>
+                  <span>
+                    <strong>{w.label}</strong>
+                    <div className="muted small">{w.description}</div>
+                  </span>
+                  <Button icon="plus" onClick={() => save([...slots, { id: w.id, size: w.size }])}>
+                    Ajouter
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">Tous les widgets disponibles sont affichés.</p>
+          )}
         </Panel>
-      ) : (
-        <LightingPlot machines={machines.data ?? []} alerts={alerts.data ?? []} />
       )}
-
-      <div className="figures">
-        <Figure value={s.alerts.critical} label="Alertes critiques" to="/alerts" tone="bad" />
-        <Figure value={s.alerts.warning} label="Alertes à surveiller" to="/alerts" tone="warn" />
-        <Figure value={s.machines.offline} label="Machines hors ligne" to="/machines?online=false" />
-        <Figure value={s.patches.machines_missing} label="Machines avec mises à jour en attente" to="/patches" tone="warn" />
-        <Figure value={s.patches.reboot_pending} label="Redémarrages en attente" to="/patches" />
-        <Figure value={s.policies.non_compliant} label="Politiques non conformes" to="/config" tone="warn" />
-        <Figure value={s.jobs_24h.failed} label="Jobs en échec (24 h)" to="/jobs?status=failed" tone="bad" />
-      </div>
-
-      <div className="grid-3">
-        <Panel title="Disques presque pleins">
-          {s.disk_full.length ? (
-            <ul className="list-plain">
-              {s.disk_full.map((m: any) => (
-                <li key={m.id}>
-                  <Link className="link" to={`/machines/${m.id}`}>
-                    {m.hostname}
-                  </Link>
-                  <strong>{Math.round(m.value)} %</strong>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">Aucun disque au-delà de 85 %.</p>
-          )}
-        </Panel>
-        <Panel title="Absentes depuis plus de 7 jours">
-          {s.offline_long.length ? (
-            <ul className="list-plain">
-              {s.offline_long.map((m: any) => (
-                <li key={m.id}>
-                  <Link className="link" to={`/machines/${m.id}`}>
-                    {m.hostname}
-                  </Link>
-                  <span className="muted">{Math.floor(m.value)} jours</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">Toutes les machines se sont manifestées cette semaine.</p>
-          )}
-        </Panel>
-        <Panel title="Répartition">
-          <ul className="list-plain">
-            {Object.entries(s.by_os as Record<string, number>).map(([os, n]) => (
-              <li key={os}>
-                <span>{osLabel[os] ?? os}</span>
-                <strong>{n}</strong>
-              </li>
-            ))}
-            <li>
-              <span>Jobs réussis (24 h)</span>
-              <strong>{s.jobs_24h.success}</strong>
-            </li>
-            <li>
-              <span>Jobs en cours</span>
-              <strong>{s.jobs_24h.running}</strong>
-            </li>
-          </ul>
-        </Panel>
-      </div>
     </div>
   )
 }

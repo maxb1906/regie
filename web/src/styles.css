@@ -2302,3 +2302,50 @@ button.link {
   font-size: 0.8rem;
   height: auto;
 }
+
+/* 1.5 : widgets du tableau de bord */
+.widgets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.widget {
+  min-width: 0;
+}
+.widget.w-1 {
+  grid-column: span 1;
+}
+.widget.w-2 {
+  grid-column: span 2;
+}
+.widget.w-4 {
+  grid-column: 1 / -1;
+}
+.widgets.editing .widget {
+  outline: 2px dashed var(--line-strong);
+  outline-offset: 4px;
+  border-radius: var(--r-lg);
+}
+.widget-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.widget-bar .select {
+  width: auto;
+  padding: 2px 6px;
+}
+@media (max-width: 1100px) {
+  .widget.w-1 {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 700px) {
+  .widget.w-1,
+  .widget.w-2 {
+    grid-column: 1 / -1;
+  }
+}
