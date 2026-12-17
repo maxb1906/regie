@@ -138,3 +138,27 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - `tests/e2e/v141.mjs` (44 vérifications) sur une instance de test vide garnie de `tests/e2e/v141-seed.sql`, avec le vrai OSV : préférences isolées entre comptes, nouvelles colonnes et tri, droits (lecture seule), analyse complète (128 CVE sur la Debian 13 de test, dont 96 corrigeables ; CVE-2024-6387 trouvée, corrigée en `1:9.7p1-7`, score 8,1), Windows signalé non couvert, désactivation.
 - Navigateur : tableau Réseau mesuré dans son panneau, sélecteur de colonnes et conservation après rechargement, parties Logiciels et CVE de la machine, onglet CVE du parc.
 
+
+## Version 1.5
+
+| Contenu livré | Écarts |
+|---|---|
+| Base de connaissances : fonctionnalité `kb` (migration `2800`), articles et erreurs connues, recherche plein texte, suggestions sur le ticket et au portail, vote « utile » ; droits `kb.read`, `kb.write` | — |
+| Annonces : fonctionnalité `announcements` (migration `2810`), bandeaux portail et console, liens CI, affichage sur les tickets touchés | — |
+| Rapports PDF : fonctionnalité `reports` (migration `2820`), générateur PDF maison (WinAnsi), cinq rapports, planification et envoi en pièce jointe | — |
+| CVE Windows (MSRC CVRF, 24 mois) et tiers (NVD 2.0, règles CPE modifiables), KEV / EPSS, vue Correctifs avec déploiement, exceptions à échéance (migrations `2900`, `2910`) | Correspondances tierces « probables » ; CVSS 4 non calculé |
+| Séquestre BitLocker / FileVault : fonctionnalité `diskkeys` (migration `2920`), clés chiffrées, historique 90 jours, activation à distance | Linux non couvert |
+| Sondes ping / TCP / HTTP / TLS / débit SNMP, dépendances, maintenance (migration `3000`), remédiation plafonnée (migration `3020`) | — |
+| API publique : jetons `rg_` à portées (migration `3100`), OpenAPI 3.1 relevée du routeur ; webhooks signés (migration `3110`) | Description détaillée pour les routes principales seulement |
+| Assistant IA : fonctionnalité `assistant` (réglage seul) ; Ollama, Anthropic (SDK Go officiel, repli côté serveur), OpenAI, compatible OpenAI | — |
+| winget en session utilisateur (`winget-user:`), exécution « utilisateur » déplacée dans `platform/userrun.go` ; prise en main sans accord (`approve-mode=password`, `allow-hide-cm`) ; module `indicator` (logo pendant `rustdesk --cm`) | macOS / Linux : pas d'indicateur |
+| Alimentation : module et fonctionnalité `power` (WoL relayé, redémarrage, arrêt ; droit `power.use`) ; pilotes et BIOS : module et fonctionnalité `oemupdate` (migration `3200`, Dell / HP / Lenovo, 3 scripts modèles) | Nombre de mises à jour non fourni par Lenovo System Update |
+| Console : tickets en Kanban, tableau de bord en widgets (`defineFeature({ widgets })`, préférence `dashboard.widgets`), page Diagnostic (`diag`) | — |
+
+### Vérifications faites (1.5)
+
+- Tests Go de chaque fonctionnalité (PDF, MSRC sur un document réel, KEV / EPSS, HMAC, jetons, dépendances, plafond de remédiation, fournisseurs IA sur faux serveurs, paquet magique et plan de relais, commandes d'arrêt, rapports Dell et HP, script de diagnostic en lecture seule) ; agent compilé et vérifié pour Windows, Linux et macOS ; `node --test` de la console (26 cas).
+- `tests/e2e/v150.mjs` : 249 vérifications, toutes vertes, sur une instance vide (schéma isolé, `v141-seed.sql`) avec faux SMTP, faux fournisseur IA et écouteurs locaux.
+- `tests/e2e/rbac-sweep.mjs` : 390 routes, 0 écart, session du portail comprise. Les écritures personnelles d'un compte en lecture seule sont documentées dans le script : préférences, jeton personnel, rapport PDF.
+- Navigateur : chaque nouvelle page, assistant (résumé, catégorie, brouillon inséré, script), Kanban (glisser-déposer et menu clavier, résolution demandée), widgets (ajout, ordre, retrait, conservation), alimentation, pilotes et BIOS, diagnostic.
+- Indicateur de prise en main affiché et refermé sur ce PC Windows 11 ; tout ce qui demande le vrai parc est listé dans `docs/validation-terrain.md` avec la colonne « Ici ».

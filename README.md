@@ -8,6 +8,8 @@ Depuis la **1.2** : détection des nouvelles versions publiées sur GitHub et mi
 
 Depuis la **1.3** : installation sur Proxmox VE en une commande (conteneur LXC Debian 13 dimensionné et vérifié, voir [docs/installation.md](docs/installation.md)) ; dépôt public, mises à jour depuis la console sans jeton.
 
+Depuis la **1.5** : base de connaissances et erreurs connues, annonces au portail, rapports PDF planifiés ; CVE Windows (MSRC) et des logiciels tiers (NVD) priorisées par KEV et EPSS, regroupées par correctif, avec exceptions à échéance ; séquestre des clés BitLocker / FileVault ; sondes ping, TCP, HTTP, TLS et SNMP avec dépendances, maintenance et remédiation automatique ; API publique (OpenAPI, jetons à portées) et webhooks ; assistant IA facultatif ; winget dans la session de l'utilisateur ; Wake-on-LAN et alimentation ; pilotes et BIOS Dell, HP, Lenovo ; tickets en Kanban ; tableau de bord en widgets.
+
 - **Installer** : [docs/installation.md](docs/installation.md)
 - **Exploiter** (sauvegarde, sécurité, dépannage) : [docs/exploitation.md](docs/exploitation.md)
 - **Développer** : [CLAUDE.md](CLAUDE.md), [web/README.md](web/README.md), [docs/adr/](docs/adr/)
