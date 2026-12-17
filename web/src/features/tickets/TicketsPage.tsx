@@ -5,9 +5,10 @@ import { useApi, useDebounced } from '@/lib/hooks'
 import { ago } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable, Pager, type Sort } from '@/components/DataTable'
-import { Button, Check, ErrorBox, PageHeader, Panel, SearchBox, Select } from '@/components/ui'
+import { Button, Check, ErrorBox, Notice, PageHeader, Panel, SearchBox, Select } from '@/components/ui'
 import { Figure, Figures, Priority, Sla, TicketStatus, ticketType, useTicketUsers } from '@/components/itsm'
 import { NewTicket } from './NewTicket'
+import { Kanban } from './Kanban'
 
 export function TicketTable({ rows, loading, onOpen }: { rows: any[]; loading?: boolean; onOpen: (t: any) => void }) {
   return (
@@ -56,11 +57,13 @@ export default function TicketsPage() {
   const assignee = sp.get('assignee') ?? ''
   const queue = sp.get('queue_id') ?? ''
   const breached = sp.get('sla') === 'breached'
+  const board = sp.get('view') === 'kanban'
+  const boardType = type.split(',').filter((x) => x !== 'change').join(',')
   const stats = useApi<any>('/api/tickets/stats', { interval: 60000 })
   const queues = useApi<any[]>('/api/tickets/queues')
   const users = useTicketUsers()
   const r = useApi<Paged<any>>(
-    `/api/tickets${qs({ q: dq, type, status, assignee, queue_id: queue, sla: breached ? 'breached' : '', page, per_page: 50, sort: sort.key, dir: sort.dir })}`,
+    board ? null : `/api/tickets${qs({ q: dq, type, status, assignee, queue_id: queue, sla: breached ? 'breached' : '', page, per_page: 50, sort: sort.key, dir: sort.dir })}`,
     { interval: 60000 },
   )
   const setParam = (k: string, v: string) => {
@@ -80,11 +83,21 @@ export default function TicketsPage() {
         title="Tickets"
         subtitle="Incidents et demandes, avec leurs délais de service."
         actions={
-          can('tickets.write') && (
-            <Button variant="primary" icon="plus" onClick={() => setParam('new', 'incident')}>
-              Nouveau ticket
-            </Button>
-          )
+          <>
+            <div className="row" style={{ gap: 2 }} role="group" aria-label="Affichage">
+              <Button variant={board ? 'ghost' : 'default'} aria-pressed={!board} onClick={() => setParam('view', '')}>
+                Liste
+              </Button>
+              <Button variant={board ? 'default' : 'ghost'} aria-pressed={board} onClick={() => setParam('view', 'kanban')}>
+                Tableau
+              </Button>
+            </div>
+            {can('tickets.write') && (
+              <Button variant="primary" icon="plus" onClick={() => setParam('new', 'incident')}>
+                Nouveau ticket
+              </Button>
+            )}
+          </>
         }
       />
       {s && (
@@ -114,7 +127,7 @@ export default function TicketsPage() {
               { value: 'incident,request,change', label: 'Tous les types' },
             ]}
           />
-          <Select
+          {!board && <Select
             aria-label="Statut"
             style={{ width: 'auto' }}
             value={status}
@@ -128,7 +141,7 @@ export default function TicketsPage() {
               { value: 'done', label: 'Terminés' },
               { value: 'all', label: 'Tous' },
             ]}
-          />
+          />}
           <Select
             aria-label="Assigné"
             style={{ width: 'auto' }}
@@ -149,7 +162,7 @@ export default function TicketsPage() {
             options={[{ value: '', label: 'Toutes les files' }, ...(queues.data ?? []).map((x) => ({ value: x.id, label: `${x.name} (${x.open})` }))]}
           />
           <Check label="SLA dépassé" checked={breached} onChange={(v) => setParam('sla', v ? 'breached' : '')} />
-          <Select
+          {!board && <Select
             aria-label="Tri"
             style={{ width: 'auto' }}
             value={`${sort.key}|${sort.dir}`}
@@ -163,12 +176,22 @@ export default function TicketsPage() {
               { value: 'created_at|desc', label: 'Plus récents' },
               { value: 'updated_at|desc', label: 'Dernière activité' },
             ]}
-          />
+          />}
         </div>
-        <ErrorBox error={r.error} onRetry={r.reload} />
-        <TicketTable rows={r.data?.items ?? []} loading={r.loading} onOpen={(t) => nav(`/tickets/${t.id}`)} />
-        {r.data && <Pager page={page} perPage={r.data.per_page} total={r.data.total} onPage={setPage} />}
+        {!board && (
+          <>
+            <ErrorBox error={r.error} onRetry={r.reload} />
+            <TicketTable rows={r.data?.items ?? []} loading={r.loading} onOpen={(t) => nav(`/tickets/${t.id}`)} />
+            {r.data && <Pager page={page} perPage={r.data.per_page} total={r.data.total} onPage={setPage} />}
+          </>
+        )}
       </Panel>
+      {board &&
+        (boardType ? (
+          <Kanban filters={{ q: dq, type: boardType, assignee, queue_id: queue, sla: breached ? 'breached' : '' }} />
+        ) : (
+          <Notice>Le tableau couvre les incidents et les demandes ; les changements suivent leur propre circuit (CAB).</Notice>
+        ))}
       {creating && (
         <NewTicket
           type={creating}
