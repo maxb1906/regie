@@ -8,6 +8,8 @@ import { useAuth } from '@/app/auth'
 import { DataTable, Pager, type Column, type Sort } from '@/components/DataTable'
 import { Button, Check, ErrorBox, Meter, Modal, OnlineDot, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
 import { RunScriptModal } from '@/features/scripts/RunScriptModal'
+import { PowerButton } from '@/features/power/PowerModal'
+import { OEMModal } from '@/features/oemupdate/OEMGroupModal'
 import { machineColumnDefs, PREF_KEY, toggleColumn, visibleColumns } from './columns'
 
 const none = <span className="muted">—</span>
@@ -48,6 +50,7 @@ export default function MachinesPage() {
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<Sort>({ key: 'hostname', dir: 'asc' })
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [oemOpen, setOemOpen] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
   const [colsOpen, setColsOpen] = useState(false)
   const [savedCols, saveCols] = usePref<string[]>(PREF_KEY)
@@ -195,6 +198,12 @@ export default function MachinesPage() {
                 Exécuter un script
               </Button>
             )}
+            {can('patch.approve') && (
+              <Button icon="chip" onClick={() => setOemOpen(true)}>
+                Pilotes et BIOS
+              </Button>
+            )}
+            {can('power.use') && <PowerButton targets={{ machine_ids: ids }} title={`${ids.length} machine(s)`} />}
             {can('machines.write') && (
               <Button
                 icon="refresh"
@@ -239,6 +248,7 @@ export default function MachinesPage() {
           onClose={() => setColsOpen(false)}
         />
       )}
+      {oemOpen && <OEMModal targets={{ machine_ids: ids }} title={`${ids.length} machine(s)`} onClose={() => setOemOpen(false)} />}
       {runOpen && <RunScriptModal targets={{ machine_ids: ids }} onClose={() => setRunOpen(false)} />}
     </div>
   )

@@ -4,6 +4,8 @@ import { api } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
+import { PowerModal } from '@/features/power/PowerModal'
+import { OEMModal } from '@/features/oemupdate/OEMGroupModal'
 import { Button, Confirm, ErrorBox, Field, IconButton, Input, Modal, PageHeader, Panel, Select, Textarea, useAction } from '@/components/ui'
 
 type Site = { id: string; name: string; description: string; groups: number; machines: number }
@@ -99,6 +101,8 @@ export default function GroupsPage() {
   const sites = useApi<Site[]>('/api/sites')
   const groups = useApi<Group[]>('/api/groups')
   const [siteModal, setSiteModal] = useState<Site | 'new' | null>(null)
+  const [oem, setOem] = useState<Group | null>(null)
+  const [power, setPower] = useState<Group | null>(null)
   const [groupModal, setGroupModal] = useState<Group | 'new' | null>(null)
   const [del, setDel] = useState<{ kind: 'site' | 'group'; id: string; name: string } | null>(null)
   const write = can('machines.write')
@@ -153,10 +157,12 @@ export default function GroupsPage() {
               label: '',
               align: 'right',
               render: (g) =>
-                write && (
+                (write || can('power.use') || can('patch.approve')) && (
                   <span className="row" style={{ justifyContent: 'flex-end' }}>
-                    <IconButton icon="edit" label="Modifier" onClick={() => setGroupModal(g)} />
-                    <IconButton icon="trash" label="Supprimer" onClick={() => setDel({ kind: 'group', id: g.id, name: g.name })} />
+                    {can('patch.approve') && <IconButton icon="chip" label="Pilotes et BIOS du groupe" onClick={() => setOem(g)} />}
+                    {can('power.use') && <IconButton icon="power" label="Alimentation du groupe" onClick={() => setPower(g)} />}
+                    {write && <IconButton icon="edit" label="Modifier" onClick={() => setGroupModal(g)} />}
+                    {write && <IconButton icon="trash" label="Supprimer" onClick={() => setDel({ kind: 'group', id: g.id, name: g.name })} />}
                   </span>
                 ),
             },
@@ -200,6 +206,8 @@ export default function GroupsPage() {
         />
       </Panel>
       {siteModal && <SiteModal site={siteModal === 'new' ? undefined : siteModal} onClose={() => setSiteModal(null)} onSaved={reload} />}
+      {oem && <OEMModal targets={{ group_ids: [oem.id] }} title={oem.name} onClose={() => setOem(null)} />}
+      {power && <PowerModal targets={{ group_ids: [power.id] }} title={power.name} onClose={() => setPower(null)} />}
       {groupModal && <GroupModal group={groupModal === 'new' ? undefined : groupModal} sites={sites.data ?? []} onClose={() => setGroupModal(null)} onSaved={reload} />}
       {del && (
         <Confirm

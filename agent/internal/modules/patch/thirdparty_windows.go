@@ -121,3 +121,6 @@ func lastLines(s string, n int) string {
 	}
 	return strings.Join(l, " ")
 }
+
+// WingetPath : chemin de winget.exe utilisable par le compte SYSTEM ("" si absent).
+func WingetPath() string { return wingetPath() }

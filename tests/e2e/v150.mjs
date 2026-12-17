@@ -787,5 +787,61 @@ if (want('ai')) {
   await sql(`DELETE FROM tickets WHERE title LIKE 'e2e%';`)
 }
 
+// ---------------------------------------------------------------- Alimentation et pilotes / BIOS
+if (want('power')) {
+  const LX = '11111111-1111-1111-1111-111111111111'
+  const WIN = '22222222-2222-2222-2222-222222222222'
+  r = await reader('POST', '/api/power', { action: 'reboot', targets: { machine_ids: [WIN] } })
+  ok(r.status === 403, 'alimentation : lecteur refusé', r.status)
+  r = await admin('POST', '/api/power', { action: 'format', targets: { machine_ids: [WIN] } })
+  ok(r.status === 400, 'action inconnue refusée', r.data)
+  r = await admin('POST', '/api/power', { action: 'reboot', delay_seconds: 5000, targets: { machine_ids: [WIN] } })
+  ok(r.status === 400, 'délai hors limites refusé', r.data)
+  r = await admin('POST', '/api/power', { action: 'shutdown', targets: { all: true } })
+  ok(r.status === 400, 'cible « tout le parc » refusée', r.data)
+
+  // Réveil : relais = machine en ligne du même sous-réseau.
+  await sql(`UPDATE machines SET online = true WHERE id = '${LX}';
+    UPDATE inventory SET data = jsonb_set(data, '{network}', '[{"name":"eth0","mac":"bc:24:11:aa:bb:cc","ips":["192.168.1.240"],"prefixes":[24]}]') WHERE machine_id = '${LX}';
+    INSERT INTO inventory(machine_id, data) VALUES ('${WIN}', '{"network":[{"name":"Ethernet","mac":"00-15-5D-01-02-03","ips":["192.168.1.241"],"prefixes":[24]}]}')
+    ON CONFLICT (machine_id) DO UPDATE SET data = jsonb_set(inventory.data, '{network}', '[{"name":"Ethernet","mac":"00-15-5D-01-02-03","ips":["192.168.1.241"],"prefixes":[24]}]');`)
+  r = await admin('POST', '/api/power', { action: 'wake', targets: { machine_ids: [WIN, LX] } })
+  ok(r.status === 200 && r.data.sent >= 1, 'réveil : paquet diffusé par le serveur', r.data)
+  ok(r.data.relays?.[0] === 'lxc-test-deb13' && r.data.already_online?.[0] === 'lxc-test-deb13', 'relais du même sous-réseau, machine en ligne ignorée', r.data)
+  r = await admin('GET', '/api/jobs?limit=5')
+  const relay = (r.data.items ?? r.data).find((j) => j.module === 'power' && j.action === 'wake')
+  ok(relay && JSON.stringify(relay).includes('Relais Wake-on-LAN'), 'job relais créé', (r.data.items ?? r.data).slice?.(0, 2))
+  if (relay) await admin('POST', `/api/jobs/${relay.id}/cancel`)
+  await sql(`UPDATE machines SET online = false WHERE id = '${LX}';
+    UPDATE inventory SET data = jsonb_set(data, '{network}', '[{"name":"eth0","mac":"bc:24:11:aa:bb:cc","ips":["192.168.1.240"]}]') WHERE machine_id = '${LX}';
+    UPDATE inventory SET data = jsonb_set(data, '{network}', '[]') WHERE machine_id = '${WIN}';`)
+  r = await admin('POST', '/api/power', { action: 'wake', targets: { machine_ids: [WIN] } })
+  ok(r.status === 200 && r.data.without_mac?.[0] === 'pc-test-win11' && r.data.sent === 0, 'sans adresse MAC : signalé', r.data)
+
+  // Redémarrage différé avec message (machine fictive hors ligne : le job expire).
+  r = await admin('POST', '/api/power', { action: 'reboot', delay_seconds: 120, message: 'Mises à jour', targets: { machine_ids: [WIN] } })
+  ok(r.status === 200 && r.data.job_id && r.data.machines === 1, 'redémarrage programmé', r.data)
+  const job = r.data.job_id
+  const exp = await sql(`SELECT round(extract(epoch from expires_at - created_at)) FROM jobs WHERE id = '${job}'`)
+  ok(exp === '900', 'ordre valable 15 minutes seulement', exp)
+  r = await admin('GET', '/api/audit?action=power.reboot')
+  ok(JSON.stringify(r.data).includes('Mises à jour'), 'redémarrage audité avec son message', null)
+  await admin('POST', `/api/jobs/${job}/cancel`)
+
+  // Pilotes et BIOS.
+  r = await reader('POST', '/api/oemupdate', { action: 'scan', targets: { machine_ids: [WIN] } })
+  ok(r.status === 403, 'pilotes : lecteur refusé', r.status)
+  r = await admin('POST', '/api/oemupdate', { action: 'scan', targets: { machine_ids: [LX] } })
+  ok(r.status === 400, 'pilotes : poste Linux refusé', r.data)
+  r = await admin('POST', '/api/oemupdate', { action: 'scan', targets: { machine_ids: [WIN, LX] } })
+  ok(r.status === 200 && r.data.machines === 1 && r.data.skipped === 1, 'pilotes : seuls les postes Windows', r.data)
+  await admin('POST', `/api/jobs/${r.data.job_id}/cancel`)
+  r = await reader('GET', `/api/machines/${WIN}/oemupdate`)
+  ok(r.status === 200 && r.data === null, 'état inconnu avant analyse', r.data)
+  r = await admin('GET', '/api/scripts')
+  const names = JSON.stringify(r.data)
+  ok(['Dell Command Update', 'HP Image Assistant', 'Lenovo System Update'].every((n) => names.includes(n)), '3 scripts modèles constructeurs', null)
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)
