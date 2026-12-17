@@ -1,0 +1,2 @@
+# Scripts lancés sous Linux (curl | bash, archives) : toujours LF.
+*.sh text eol=lf
