@@ -1,0 +1,59 @@
+# État des lots (référence : « Découpage dev.md »)
+
+Version 1.0 livrée le 2026-12-17. Les écarts avec les fiches sont indiqués ; les points non vérifiés sont dans la dernière section.
+
+| Lot | Contenu livré | Écarts |
+|---|---|---|
+| L0 Socle | `go.work` (proto, server, agent, tools), enveloppe de protocole, modèle de jobs, schéma de base, conventions d'API (erreurs, pagination `Paged`), `slog`, ADR | Pas de génération OpenAPI → TS ni de mocks MSW : le client TS est écrit à la main (`web/src/lib/api.ts`) |
+| L1 Auth, RBAC, audit | Comptes locaux argon2id, TOTP + codes de secours, sessions cookie HttpOnly + CSRF, verrouillage après échecs, rôles limités à des groupes, `rbac.Require`, audit chaîné SHA-256 avec vérification et export CSV | Escalade vérifiée par un balayage des 147 routes (voir ci-dessous) ; tests unitaires du périmètre d'audit et de la chaîne, pas de test d'intégration avec base |
+| L2 Agent | Service natif (kardianos), enrôlement jeton → certificat, WebSocket mTLS, reconnexion exponentielle, heartbeat, jobs avec timeout/annulation, modules par `init()`, mise à jour signée, journal tournant | macOS et Linux compilés et vérifiés statiquement, pas exécutés |
+| L3 Passerelle, PKI, jobs | AC interne, renouvellement, révocation, jetons (durée, usages, groupe), hub, file persistée avec mise en attente hors ligne, flux multiplexés, suivi en direct (SSE) | — |
+| L4 Front shell | Coquille React/Vite, routage et menu par `import.meta.glob`, composants partagés, thème clair/sombre, recherche globale, liste des machines | Pas de mocks MSW : la console se teste contre un serveur de dev |
+| L5 Installeur, dev, CI | `installer/install.sh` (Debian/Ubuntu/RHEL : PostgreSQL, compte système, systemd durci, TLS, nginx, hbbs/hbbr, mise à jour avec sauvegarde, désinstallation), `scripts/release.sh`, `Makefile`, CI GitHub Actions, `deploy/dev/docker-compose.yml` | Installeur non exécuté sur une VM Linux (vérifié syntaxiquement) ; pas de VM/LXC Proxmox de dev scriptée |
+| L6 Inventaire | Matériel, OS, logiciels, disques, réseau, sécurité ; différentiel et historique ; recherche multicritère, export CSV | — |
+| L7 Scripts | Bibliothèque PowerShell, cmd, Bash, sh, zsh, paramètres typés (`REGIE_PARAM_<NOM>`), sortie en direct, contexte système ou utilisateur connecté, planification cron/ponctuelle | Contexte « utilisateur connecté » non testé |
+| L8 Terminal, fichiers | ConPTY/PTY + xterm.js, explorateur complet, envois par blocs, sessions dans l'audit | — |
+| L9 Découverte | Balayage TCP/ping/ARP, NetBIOS, rapprochement, SNMP v2c/v3, identifiants chiffrés, push de l'agent par WinRM et SSH | Push par SMB non implémenté (WinRM couvre Windows) ; mDNS non implémenté |
+| L10 Catalogue | Fiches, paquets SHA-256, téléchargement vérifié, installation/désinstallation, règles de détection, conformité et remédiation | — |
+| L11 Configurations | Providers registre, services, imprimantes, utilisateurs/groupes locaux, fichiers, tâches planifiées, pare-feu ; politiques avec réconciliation ; LAPS chiffré et audité | Imprimante par défaut par utilisateur (Windows) non gérée |
+| L12 RustDesk | Déploiement/config silencieuse du client, association ID, lancement avec motif obligatoire, consentement par groupe, audit | Testé jusqu'à la génération de l'URI ; pas de session réelle de bout en bout |
+| L13 Supervision | Métriques agrégées côté agent, services, journaux, sécurité, règles avec anti-rebond, e-mail/Teams/ntfy/Home Assistant/webhook, tableau de bord « plan de feu » | — |
+| L14 Patchs | Windows Update, apt/dnf, softwareupdate ; approbation par mise à jour ou catégorie ; fenêtres et redémarrage ; conformité | — |
+| L15 LDAP | LDAPS, correspondance groupes → rôles, MFA conservé, test depuis la console | Non testé contre un vrai Active Directory |
+| L16 Intégration | E2E manuel sur un poste Windows (connexion, inventaire, terminal, fichiers, scripts, config, patchs, métriques), charge 500 agents, documentation | Pas de suite e2e automatisée dans `tests/e2e/` |
+
+## Vérifications faites
+
+- `go vet` et `go test` sur tous les modules ; agent vérifié pour Windows, Linux et macOS ; `tsc` sans erreur.
+- Poste Windows 11 réel : enrôlement, inventaire, terminal interactif, explorateur, script PowerShell avec sortie en direct, configuration (test/application), scan de patchs, métriques, toutes les pages de la console sans erreur.
+- Charge : 500 agents simulés connectés en continu, 0 erreur ; un script envoyé au groupe de 500 machines terminé en moins de 3 s avec un statut par machine ; mémoire du serveur ≈ 125 Mo.
+- Droits (147 routes de l'API) : sans session, toutes refusées sauf les 4 publiques ; compte lecture seule, toutes les écritures refusées ; technicien limité à un groupe, aucune machine, job ou action hors périmètre accessible, jeton CSRF exigé.
+- Correctifs issus de ces essais : limite d'enrôlement qui bloquait un site derrière une seule IP NAT (seuls les échecs comptent désormais), plan de feu limité à 500 machines (nouvelle route `/api/machines/plot`), journal d'audit lisible en entier par un technicien limité à un groupe (désormais restreint à son périmètre et à ses propres actions), archive construite sous Windows sans bit exécutable.
+
+## Version 1.1 (cadrage v2)
+
+Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives : une base 1.0 se met à jour par `migrate` sans perte.
+
+| Lot | Contenu livré | Écarts |
+|---|---|---|
+| L17 CMDB | 12 classes (dont 6 familles : matériel, emplacement, logiciel, service, contrat, tiers) avec champs propres, CI numérotés `CI-000001`, 7 types de relations, analyse d'impact, historique des changements, contacts, synchronisation automatique machines → CI, suggestion du propriétaire à partir de l'utilisateur connecté, doublons (détection, fusion, ignorer), import/export CSV, étiquettes QR, export RGPD et anonymisation d'un contact | — |
+| L18 Actifs | Licences (comptage des installations par motif de logiciel, dépassements), échéances de garanties et contrats avec avis par e-mail, baies (`rack_u`, hauteur) | — |
+| L19 Ticketing ITIL | Incidents et demandes, matrice impact × urgence → priorité P1–P4, files, calendriers ouvrés (horaires, jours fériés belges, jours ajoutés), délais de prise en charge et de résolution, pause pendant les attentes, alerte à X % du délai, notes internes, réponses publiques, pièces jointes, liens, tâches, actions sur les machines liées ; une règle de supervision peut ouvrir un incident (priorité choisie) et le résoudre au retour à la normale | — |
+| L20 Portail et catalogue | Application séparée sous `/portal` (session, cookie et CSRF propres, aucune route de la console accessible), invitation par lien valable 7 jours, mot de passe oublié, double authentification TOTP (exigible), mes demandes, réponses, pièces jointes, clôture, mon matériel ; catalogue avec formulaire configurable (dont « mon poste »), approbations, tâches, action « déployer une application du catalogue » | Envoi réel des e-mails non testé (pas de SMTP sur l'instance d'essai) |
+| L21 Changements et CAB | Changements standard, normal, urgent ; modèles ; plans (mise en œuvre, retour arrière, tests) ; risque ; impact calculé depuis la CMDB ; conflits de fenêtre ; périodes de gel (dérogation réservée aux approbateurs) ; vote du CAB ; calendrier mensuel ; revue post-implémentation ; changement créé depuis un incident | — |
+| L22 Collecte de topologie | Équipements SNMP (identifiants chiffrés), ports, voisins LLDP/CDP, tables FDB et ARP, VLAN, déduction des liens, passerelles et préfixes remontés par les agents | Testé sur des réponses SNMP simulées (tests unitaires), pas sur un vrai commutateur |
+| L23 Éditeur de topologie | Vues physique, logique (sous-réseaux, passerelles) et services (relations CMDB) avec React Flow + ELK : disposition automatique, positions enregistrées par vue et par site, zones, notes, liens manuels, masquage, surcouches état/alertes/incidents/mises à jour, export PNG ; baies ; recherche « où est ? » (IP ou MAC → port) | ELK chargé à la demande (1,4 Mo) |
+| L24 Politique de mise à jour | Anneaux (groupes, catégories, délai, redémarrage, fenêtre, taux de réussite minimal, CAB exigé), applications tierces via winget et Homebrew (formules et casks) avec règles par application, référentiel de versions de firmware et de BIOS avec conformité par CI et avis | winget et Homebrew compilés et vérifiés statiquement, pas exécutés sur un vrai poste ; firmware : suivi de conformité et avis, pas de mise à jour automatique |
+| L25 Patchs ↔ changements | Chaque vague est portée par un changement (standard pré-approuvé, ou normal soumis au CAB) ; les approbations ne sont écrites qu'après accord ; vague manuelle avec justification, vague urgente ; échec → incident lié | — |
+| L26 Intégration | Scénario bout en bout `tests/e2e/v11.mjs`, balayage des droits `tests/e2e/rbac-sweep.mjs`, simulateur enrichi (passerelles), essai de mise à jour d'une base 1.0, documentation | — |
+
+### Vérifications faites (1.1)
+
+- `go vet` et `go test` sur tous les modules (dont tests SLA, matrice, versions, inférence de topologie, motifs de logiciels) ; agent vérifié pour Windows, Linux et macOS ; `tsc` sans erreur ; build Vite à deux entrées (console, portail).
+- Scénario bout en bout sur une base vide (`tests/e2e/v11.mjs`, 96 contrôles) : CMDB, impact, QR, CSV, incident P1 avec échéances, pause du délai, note interne invisible du portail, changement depuis l'incident, CAB, calendrier, catalogue avec approbation et tâches, invitation et connexion au portail, demande et incident depuis le portail, compte lecture seule.
+- Double authentification du portail : activation (mauvais code refusé), connexion en deux étapes, accès bloqué tant que le code n'est pas saisi.
+- Droits sur les 306 routes de l'API (`tests/e2e/rbac-sweep.mjs`) : sans session, tout refusé sauf 13 routes publiques assumées (connexion, version, bannière, portail anonyme) ; lecture seule, toute écriture refusée ; session du portail, aucune route de la console accessible.
+- Mise à jour : copie d'une base 1.0 réelle migrée en 1.1 (9 migrations, relance sans effet), machine existante transformée en CI, rôle technicien enrichi des nouvelles permissions.
+- 20 agents simulés : 20 CI créés, vue logique avec sous-réseau et passerelle.
+- Console et portail parcourus dans un navigateur (CMDB, tickets, calendrier, topologie, portail : accueil, catalogue).
+- Correctifs issus de ces essais : requête du calendrier des changements invalide (`AND` manquant), mot de passe du portail trop faible renvoyé en erreur 500 au lieu de 400, incident du portail refusé sans description (le titre suffit désormais), disposition illisible d'un sous-réseau de nombreuses machines (grille), zoom excessif d'une vue à peu de nœuds, case « SLA dépassé » tronquée.

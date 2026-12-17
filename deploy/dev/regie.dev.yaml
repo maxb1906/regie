@@ -1,0 +1,10 @@
+# Configuration de développement local (ne pas utiliser en production).
+listen: 127.0.0.1:8080
+agent_listen: 0.0.0.0:8443
+public_url: http://localhost:8080
+agent_url: https://localhost:8443
+agent_tls_hosts: [localhost, 127.0.0.1]
+database_url: postgres://regie:regie@localhost:5432/regie?sslmode=disable
+data_dir: ./.devdata
+dev: true
+log_level: info

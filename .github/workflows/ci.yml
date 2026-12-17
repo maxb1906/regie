@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: regie
+          POSTGRES_PASSWORD: regie
+          POSTGRES_DB: regie
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U regie" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Console
+        working-directory: web
+        run: npm ci && npx tsc -p tsconfig.json --noEmit && npx vite build
+      - name: gofmt
+        run: test -z "$(gofmt -l proto server agent tools)" || (gofmt -l proto server agent tools; exit 1)
+      - name: go vet
+        run: |
+          for m in proto server agent tools; do (cd $m && go vet ./...); done
+          cd agent && for os in windows linux darwin; do GOOS=$os go vet ./...; done
+      - name: Tests
+        run: for m in proto server agent tools; do (cd $m && go test ./...); done
+      - name: Démarrage du serveur et migrations
+        run: |
+          cd server && go build -o ../bin/regie-server ./cmd/regie-server && cd ..
+          ./bin/regie-server -config deploy/dev/regie.dev.yaml migrate
+      - name: Installeur (syntaxe)
+        run: bash -n installer/install.sh && bash -n scripts/release.sh
+
+  publier:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verifier
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/release.sh "${GITHUB_REF_NAME}"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS-*

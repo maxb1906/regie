@@ -1,0 +1,22 @@
+# Binaires et archives
+/bin/
+/dist/
+*.exe
+
+# Données de développement (clé maître, identités d'agents, journaux)
+/.devdata/
+/data/
+/.agentsim/
+*.key
+!**/testdata/**/*.key
+
+# Console
+web/node_modules/
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep
+
+# Éditeurs / système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

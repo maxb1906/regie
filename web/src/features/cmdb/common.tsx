@@ -1,0 +1,311 @@
+import { useState } from 'react'
+import { api } from '@/lib/api'
+import { useApi } from '@/lib/hooks'
+import { Button, Check, Field, Input, Modal, Select, Textarea, useAction } from '@/components/ui'
+import { CIPicker, ciStatus, ContactPicker, criticality, relationLabels } from '@/components/itsm'
+
+export interface ClassField {
+  key: string
+  label: string
+  type: string
+  options?: string[]
+  required?: boolean
+  builtin?: boolean
+}
+
+export interface CIClass {
+  id: string
+  label: string
+  family: string
+  builtin: boolean
+  fields: ClassField[]
+  count: number
+}
+
+export const familyLabel: Record<string, string> = {
+  materiel: 'Matériel',
+  emplacement: 'Emplacement',
+  logiciel: 'Logiciel',
+  service: 'Service',
+  contrat: 'Contrat',
+  tiers: 'Tiers',
+}
+
+export function useClasses() {
+  return useApi<CIClass[]>('/api/cmdb/classes')
+}
+
+function AttrInput({ f, value, onChange }: { f: ClassField; value: any; onChange: (v: any) => void }) {
+  switch (f.type) {
+    case 'bool':
+      return <Check label={f.label} checked={value === true || value === 'oui' || value === 'true'} onChange={onChange} />
+    case 'number':
+      return <Input type="number" value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />
+    case 'date':
+      return <Input type="date" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+    case 'textarea':
+      return <Textarea value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+    case 'select':
+      return <Select value={value ?? ''} onChange={(e) => onChange(e.target.value)} options={[{ value: '', label: '—' }, ...(f.options ?? []).map((o) => ({ value: o, label: o }))]} />
+    default:
+      return <Input value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+  }
+}
+
+/** Création ou modification d'un CI. */
+export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClose: () => void; onSaved: (id: string) => void; defaultClass?: string }) {
+  const classes = useClasses()
+  const sites = useApi<any[]>('/api/sites')
+  const [v, setV] = useState<any>(() =>
+    ci
+      ? { ...ci, attrs: { ...(ci.attrs ?? {}) } }
+      : { class_id: defaultClass ?? 'workstation', name: '', status: 'in_service', criticality: 'medium', attrs: {}, site_id: null, owner_contact_id: null },
+  )
+  const [owner, setOwner] = useState<{ id: string; name: string } | null>(ci?.owner_contact_id ? { id: ci.owner_contact_id, name: ci.owner_name } : null)
+  const { run, busy } = useAction()
+  const cls = classes.data?.find((c) => c.id === v.class_id)
+  const set = (k: string, val: any) => setV((x: any) => ({ ...x, [k]: val }))
+  const setAttr = (k: string, val: any) => setV((x: any) => ({ ...x, attrs: { ...x.attrs, [k]: val } }))
+  const auto = (k: string) => ci?.sources?.[k]?.startsWith('auto')
+
+  const save = () =>
+    run(async () => {
+      const body: any = {
+        name: v.name,
+        status: v.status,
+        criticality: v.criticality,
+        site_id: v.site_id ?? '',
+        owner_contact_id: owner?.id ?? '',
+        manufacturer: v.manufacturer ?? '',
+        model: v.model ?? '',
+        serial: v.serial ?? '',
+        asset_tag: v.asset_tag ?? '',
+        ip: v.ip ?? '',
+        description: v.description ?? '',
+        attrs: v.attrs,
+      }
+      if (v.rack_u != null && v.rack_u !== '') body.rack_u = Number(v.rack_u)
+      if (v.rack_height != null && v.rack_height !== '') body.rack_height = Number(v.rack_height)
+      if (ci) {
+        await api.put(`/api/cmdb/cis/${ci.id}`, body)
+        onSaved(ci.id)
+      } else {
+        const r = await api.post('/api/cmdb/cis', { ...body, class_id: v.class_id })
+        onSaved(r.id)
+      }
+      onClose()
+    }, ci ? 'CI enregistré' : 'CI créé')
+
+  return (
+    <Modal
+      title={ci ? `Modifier ${ci.name}` : 'Nouveau CI'}
+      size="lg"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button variant="primary" busy={busy} disabled={!v.name?.trim()} onClick={save}>
+            Enregistrer
+          </Button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        {!ci && (
+          <Field label="Classe">
+            <Select value={v.class_id} onChange={(e) => set('class_id', e.target.value)} options={(classes.data ?? []).map((c) => ({ value: c.id, label: c.label }))} />
+          </Field>
+        )}
+        <Field label="Nom" hint={auto('name') ? 'Alimenté par l’inventaire' : undefined}>
+          <Input value={v.name} onChange={(e) => set('name', e.target.value)} autoFocus />
+        </Field>
+        <Field label="Statut">
+          <Select value={v.status} onChange={(e) => set('status', e.target.value)} options={Object.entries(ciStatus).map(([value, [, label]]) => ({ value, label }))} />
+        </Field>
+        <Field label="Criticité">
+          <Select value={v.criticality} onChange={(e) => set('criticality', e.target.value)} options={Object.entries(criticality).map(([value, [, label]]) => ({ value, label }))} />
+        </Field>
+        <Field label="Site">
+          <Select value={v.site_id ?? ''} onChange={(e) => set('site_id', e.target.value || null)} options={[{ value: '', label: '—' }, ...(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))]} />
+        </Field>
+        <Field label="Propriétaire">
+          <ContactPicker value={owner} onChange={setOwner} />
+        </Field>
+        <Field label="Fabricant">
+          <Input value={v.manufacturer ?? ''} onChange={(e) => set('manufacturer', e.target.value)} />
+        </Field>
+        <Field label="Modèle">
+          <Input value={v.model ?? ''} onChange={(e) => set('model', e.target.value)} />
+        </Field>
+        <Field label="Numéro de série">
+          <Input value={v.serial ?? ''} onChange={(e) => set('serial', e.target.value)} />
+        </Field>
+        <Field label="Étiquette d’inventaire">
+          <Input value={v.asset_tag ?? ''} onChange={(e) => set('asset_tag', e.target.value)} />
+        </Field>
+        <Field label="Adresse IP">
+          <Input value={v.ip ?? ''} onChange={(e) => set('ip', e.target.value)} />
+        </Field>
+        {cls?.family === 'materiel' && (
+          <>
+            <Field label="Position dans la baie (U)" hint="Unité la plus basse occupée">
+              <Input type="number" min={1} value={v.rack_u ?? ''} onChange={(e) => set('rack_u', e.target.value)} />
+            </Field>
+            <Field label="Hauteur (U)">
+              <Input type="number" min={1} value={v.rack_height ?? ''} onChange={(e) => set('rack_height', e.target.value)} />
+            </Field>
+          </>
+        )}
+        {(cls?.fields ?? []).map((f) =>
+          f.type === 'bool' ? (
+            <div key={f.key} className="field">
+              <AttrInput f={f} value={v.attrs[f.key]} onChange={(x) => setAttr(f.key, x)} />
+            </div>
+          ) : (
+            <Field key={f.key} label={f.label + (f.required ? ' *' : '')} hint={auto(f.key) ? 'Alimenté automatiquement' : undefined}>
+              <AttrInput f={f} value={v.attrs[f.key]} onChange={(x) => setAttr(f.key, x)} />
+            </Field>
+          ),
+        )}
+        <Field label="Description" wide>
+          <Textarea value={v.description ?? ''} onChange={(e) => set('description', e.target.value)} />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
+/** Ajout d'une relation depuis un CI. */
+export function RelationForm({ ciId, onClose, onSaved }: { ciId: string; onClose: () => void; onSaved: () => void }) {
+  const [type, setType] = useState('depends_on')
+  const [dir, setDir] = useState<'out' | 'in'>('out')
+  const [other, setOther] = useState<{ id: string; name: string } | null>(null)
+  const [ports, setPorts] = useState({ source_port: '', target_port: '' })
+  const [note, setNote] = useState('')
+  const { run, busy } = useAction()
+  const options = Object.entries(relationLabels).flatMap(([t, [fwd, back]]) =>
+    t === 'connected_to' ? [{ value: `${t}|out`, label: fwd }] : [{ value: `${t}|out`, label: fwd }, { value: `${t}|in`, label: back }],
+  )
+  return (
+    <Modal
+      title="Nouvelle relation"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={!other}
+            onClick={() =>
+              run(async () => {
+                const [source_id, target_id] = dir === 'out' ? [ciId, other!.id] : [other!.id, ciId]
+                await api.post('/api/cmdb/relations', { type, source_id, target_id, ...ports, note })
+                onSaved()
+                onClose()
+              }, 'Relation ajoutée')
+            }
+          >
+            Ajouter
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        <Field label="Ce CI…">
+          <Select
+            value={`${type}|${dir}`}
+            onChange={(e) => {
+              const [t, d] = e.target.value.split('|')
+              setType(t)
+              setDir(d as 'out' | 'in')
+            }}
+            options={options}
+          />
+        </Field>
+        <Field label="Autre CI">
+          <CIPicker value={other} onChange={setOther} exclude={[ciId]} />
+        </Field>
+        {type === 'connected_to' && (
+          <div className="grid-2">
+            <Field label="Port local">
+              <Input value={ports.source_port} onChange={(e) => setPorts({ ...ports, source_port: e.target.value })} placeholder="Gi1/0/1" />
+            </Field>
+            <Field label="Port distant">
+              <Input value={ports.target_port} onChange={(e) => setPorts({ ...ports, target_port: e.target.value })} />
+            </Field>
+          </div>
+        )}
+        <Field label="Note">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
+/** Envoi d'un fichier CSV brut à une route d'import. */
+export function ImportCSV({ url, title, help, onClose, onDone }: { url: string; title: string; help: string; onClose: () => void; onDone: () => void }) {
+  const [file, setFile] = useState<File | null>(null)
+  const [result, setResult] = useState<any>(null)
+  const { run, busy } = useAction()
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      footer={
+        result ? (
+          <Button variant="primary" onClick={onClose}>
+            Fermer
+          </Button>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button
+              variant="primary"
+              busy={busy}
+              disabled={!file}
+              onClick={() =>
+                run(async () => {
+                  const { request } = await import('@/lib/api')
+                  const r = await request('POST', url, file!)
+                  setResult(r)
+                  onDone()
+                })
+              }
+            >
+              Importer
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="stack">
+        <p className="muted">{help}</p>
+        <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        {result && (
+          <div className="stack">
+            <p>
+              {result.created} créé(s), {result.updated} mis à jour.
+            </p>
+            {(result.errors ?? []).length > 0 && (
+              <ul className="list-plain small">
+                {result.errors.map((e: string, i: number) => (
+                  <li key={i} style={{ color: 'var(--alarme)' }}>
+                    {e}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}
