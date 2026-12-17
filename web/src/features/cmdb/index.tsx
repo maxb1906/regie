@@ -4,9 +4,9 @@ import { defineFeature } from '@/app/registry'
 export default defineFeature({
   id: 'cmdb',
   nav: [
-    { path: 'cmdb', label: 'CMDB', section: 'parc', icon: 'cmdb', order: 20, perm: 'cmdb.read' },
-    { path: 'cmdb/contacts', label: 'Contacts', section: 'parc', icon: 'contacts', order: 21, perm: 'cmdb.read' },
-    { path: 'cmdb/assets', label: 'Licences et contrats', section: 'parc', icon: 'license', order: 22, perm: 'cmdb.read' },
+    { path: 'cmdb', label: 'Éléments de configuration', module: 'cmdb', icon: 'cmdb', order: 1, perm: 'cmdb.read' },
+    { path: 'cmdb/contacts', label: 'Contacts', module: 'cmdb', icon: 'contacts', order: 2, perm: 'cmdb.read' },
+    { path: 'cmdb/assets', label: 'Licences et contrats', module: 'cmdb', icon: 'license', order: 3, perm: 'cmdb.read' },
   ],
   routes: [
     { path: 'cmdb', component: lazy(() => import('./CMDBPage')), perm: 'cmdb.read' },

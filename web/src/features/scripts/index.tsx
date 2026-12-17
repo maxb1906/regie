@@ -4,8 +4,8 @@ import { defineFeature } from '@/app/registry'
 export default defineFeature({
   id: 'scripts',
   nav: [
-    { path: 'scripts', label: 'Scripts', section: 'actions', icon: 'scripts', order: 10, perm: 'scripts.read' },
-    { path: 'schedules', label: 'Planifications', section: 'actions', icon: 'jobs', order: 11, perm: 'scripts.read' },
+    { path: 'scripts', label: 'Scripts', module: 'automatisation', icon: 'scripts', order: 1, perm: 'scripts.read' },
+    { path: 'schedules', label: 'Planifications', module: 'automatisation', icon: 'jobs', order: 2, perm: 'scripts.read' },
   ],
   routes: [
     { path: 'scripts', component: lazy(() => import('./ScriptsPage')), perm: 'scripts.read' },

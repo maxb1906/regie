@@ -4,9 +4,9 @@ import { defineFeature } from '@/app/registry'
 export default defineFeature({
   id: 'machines',
   nav: [
-    { path: 'machines', label: 'Machines', section: 'parc', icon: 'machines', order: 2, perm: 'machines.read' },
-    { path: 'groups', label: 'Sites et groupes', section: 'parc', icon: 'groups', order: 3, perm: 'machines.read' },
-    { path: 'software', label: 'Logiciels installés', section: 'parc', icon: 'catalog', order: 4, perm: 'machines.read' },
+    { path: 'machines', label: 'Machines', module: 'parc', icon: 'machines', order: 1, perm: 'machines.read' },
+    { path: 'groups', label: 'Sites et groupes', module: 'parc', icon: 'groups', order: 2, perm: 'machines.read' },
+    { path: 'software', label: 'Logiciels installés', module: 'parc', icon: 'catalog', order: 3, perm: 'machines.read' },
   ],
   routes: [
     { path: 'machines', component: lazy(() => import('./MachinesPage')), perm: 'machines.read' },

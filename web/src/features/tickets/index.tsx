@@ -4,11 +4,11 @@ import { defineFeature } from '@/app/registry'
 export default defineFeature({
   id: 'tickets',
   nav: [
-    { path: 'tickets', label: 'Tickets', section: 'support', icon: 'ticket', order: 1, perm: 'tickets.read' },
-    { path: 'changes', label: 'Changements', section: 'support', icon: 'change', order: 2, perm: 'tickets.read' },
-    { path: 'approvals', label: 'Mes approbations', section: 'support', icon: 'approval', order: 3, perm: 'tickets.read' },
-    { path: 'tickets/catalog', label: 'Catalogue de demandes', section: 'support', icon: 'catalog', order: 4, perm: 'settings.admin' },
-    { path: 'tickets/settings', label: 'Réglages du support', section: 'support', icon: 'settings', order: 5, perm: 'settings.admin' },
+    { path: 'tickets', label: 'Tickets', module: 'ticketing', icon: 'ticket', order: 1, perm: 'tickets.read' },
+    { path: 'changes', label: 'Changements', module: 'ticketing', icon: 'change', order: 2, perm: 'tickets.read' },
+    { path: 'approvals', label: 'Mes approbations', module: 'ticketing', icon: 'approval', order: 3, perm: 'tickets.read' },
+    { path: 'tickets/catalog', label: 'Catalogue de demandes', module: 'ticketing', icon: 'catalog', order: 4, perm: 'settings.admin' },
+    { path: 'tickets/settings', label: 'Réglages du support', module: 'ticketing', icon: 'settings', order: 5, perm: 'settings.admin' },
   ],
   routes: [
     { path: 'tickets', component: lazy(() => import('./TicketsPage')), perm: 'tickets.read' },

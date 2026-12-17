@@ -4,14 +4,17 @@
 import type { ComponentType, LazyExoticComponent } from 'react'
 import type { IconName } from '@/components/Icon'
 
-export type Section = 'parc' | 'support' | 'actions' | 'surveillance' | 'administration'
+/** Onglet de premier niveau de la console ; chaque entrée de menu en déclare un. */
+export type Module = 'dashboard' | 'parc' | 'ticketing' | 'cmdb' | 'automatisation' | 'surveillance' | 'administration'
 
-export const sections: { id: Section; label: string }[] = [
-  { id: 'parc', label: 'Parc' },
-  { id: 'support', label: 'Support' },
-  { id: 'actions', label: 'Actions' },
-  { id: 'surveillance', label: 'Surveillance' },
-  { id: 'administration', label: 'Administration' },
+export const modules: { id: Module; label: string; icon: IconName }[] = [
+  { id: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' },
+  { id: 'parc', label: 'Parc', icon: 'machines' },
+  { id: 'ticketing', label: 'Ticketing', icon: 'ticket' },
+  { id: 'cmdb', label: 'CMDB', icon: 'cmdb' },
+  { id: 'automatisation', label: 'Automatisation', icon: 'scripts' },
+  { id: 'surveillance', label: 'Surveillance', icon: 'alerts' },
+  { id: 'administration', label: 'Administration', icon: 'settings' },
 ]
 
 type Page = ComponentType<any> | LazyExoticComponent<ComponentType<any>>
@@ -26,7 +29,7 @@ export interface FeatureRoute {
 export interface NavItem {
   path: string
   label: string
-  section: Section
+  module: Module
   icon: IconName
   perm?: string
   order?: number
@@ -86,9 +89,9 @@ export interface Machine {
   serial: string | null
 }
 
-const modules = import.meta.glob<{ default: FeatureDef }>('../features/*/index.tsx', { eager: true })
+const featureModules = import.meta.glob<{ default: FeatureDef }>('../features/*/index.tsx', { eager: true })
 
-export const features: FeatureDef[] = Object.values(modules)
+export const features: FeatureDef[] = Object.values(featureModules)
   .map((m) => m.default)
   .filter(Boolean)
 

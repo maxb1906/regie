@@ -104,3 +104,19 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - Balayage des droits : 310 routes, aucun écart.
 - Page et fenêtre de téléchargement parcourues dans un navigateur.
 - Non vérifié ici : double-clic réel avec invite UAC et installation du service (évité sur le PC de développement), détection ARP sur le vrai réseau.
+
+## Version 1.4
+
+| Contenu livré | Écarts |
+|---|---|
+| Console organisée en onglets de module (Tableau de bord, Parc, Ticketing, CMDB, Automatisation, Surveillance, Administration) dans la barre du haut, avec une seconde rangée pour les pages du module actif ; la colonne latérale disparaît et le contenu prend toute la largeur. Chaque entrée de menu déclare son `module` (`web/src/app/registry.ts`) | — |
+| Onglet actif déduit de l'adresse (plus long préfixe par segments, `web/src/app/modules.ts`) : une fiche allume le module et la page parente ; retour à la dernière page vue du module (mémorisée dans le navigateur, ignorée si le compte connecté n'y a pas droit) ; l'onglet déjà actif ramène à la première page ; onglets sans page accessible masqués | — |
+| Écran étroit : rangées défilantes, onglet et page actifs amenés en vue ; plus de menu latéral escamotable | — |
+| Adresses des pages inchangées ; rien côté serveur, agent, base ni portail | — |
+
+### Vérifications faites (1.4)
+
+- `node --test web/src/app/modules.test.ts` (10 cas, lancé aussi par la CI) : accueil, fiche → page parente, plus long préfixe (`tickets/catalog`), préfixe par segment entier (`machinesX`), barre finale, page hors menu.
+- Typage et build de la console, serveur reconstruit.
+- Parcours dans un navigateur sur une instance vide : les 7 onglets, retour à la dernière page, onglet actif recliqué, fiches machine, ticket, CI et action, `/account` et adresse inconnue (aucun onglet allumé), thème sombre, téléphone (375 px).
+- Comptes de test : « approbateur CAB » (Ticketing et CMDB seulement ; une dernière page réservée aux administrateurs renvoie à la première page du module) et « lecture seule » (pas d'onglet Administration).
