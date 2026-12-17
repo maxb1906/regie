@@ -37,6 +37,8 @@ func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) 
 func register(r chi.Router, d *deps.Deps) {
 	f := &feature{d: d, n: newNotifier(d)}
 	d.Provide("notifier", f.n)
+	OnAlert(f.onAlertRemediate)
+	d.Jobs.OnResult(proto.ModuleExec, f.onRemediationResult)
 	d.Hub.HandleReport(proto.ReportMetrics, f.onMetrics)
 	d.Hub.HandleReport(proto.ReportServices, f.onServices)
 	d.Hub.HandleReport(proto.ReportEvents, f.onEvents)
@@ -469,6 +471,10 @@ type alertView struct {
 	AcknowledgedBy string     `json:"acknowledged_by"`
 	OpenedAt       time.Time  `json:"opened_at"`
 	ResolvedAt     *time.Time `json:"resolved_at"`
+	ProbeID        *string    `json:"probe_id"`
+	ProbeName      *string    `json:"probe_name"`
+	Masked         bool       `json:"masked"`
+	MaskedReason   string     `json:"masked_reason"`
 }
 
 func (f *feature) listAlerts(w http.ResponseWriter, r *http.Request) {
@@ -476,6 +482,7 @@ func (f *feature) listAlerts(w http.ResponseWriter, r *http.Request) {
 	args := []any{}
 	scope := p.Scope("m.group_id", &args)
 	where := "(a.machine_id IS NULL OR " + scope + ")"
+	where += " AND (a.probe_id IS NULL OR pr.group_id IS NULL OR " + p.Scope("pr.group_id", &args) + ")"
 	switch r.URL.Query().Get("state") {
 	case "open":
 		where += " AND a.state='open'"
@@ -487,7 +494,8 @@ func (f *feature) listAlerts(w http.ResponseWriter, r *http.Request) {
 		where += fmt.Sprintf(" AND a.machine_id::text=$%d", len(args))
 	}
 	rows, err := f.d.DB.Query(r.Context(), `SELECT a.id::text, a.rule_id::text, ru.name, a.machine_id::text, m.hostname, a.severity, a.message, a.state, a.acknowledged,
-		a.acknowledged_by, a.opened_at, a.resolved_at FROM alerts a LEFT JOIN alert_rules ru ON ru.id=a.rule_id LEFT JOIN machines m ON m.id=a.machine_id
+		a.acknowledged_by, a.opened_at, a.resolved_at, a.probe_id::text, pr.name, a.masked, a.masked_reason
+		FROM alerts a LEFT JOIN alert_rules ru ON ru.id=a.rule_id LEFT JOIN machines m ON m.id=a.machine_id LEFT JOIN probes pr ON pr.id=a.probe_id
 		WHERE `+where+` ORDER BY a.state='open' DESC, a.opened_at DESC LIMIT 500`, args...)
 	if err != nil {
 		core.Fail(w, r, err)
@@ -497,7 +505,7 @@ func (f *feature) listAlerts(w http.ResponseWriter, r *http.Request) {
 	out := []alertView{}
 	for rows.Next() {
 		var a alertView
-		if err := rows.Scan(&a.ID, &a.RuleID, &a.RuleName, &a.MachineID, &a.Hostname, &a.Severity, &a.Message, &a.State, &a.Acknowledged, &a.AcknowledgedBy, &a.OpenedAt, &a.ResolvedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.RuleID, &a.RuleName, &a.MachineID, &a.Hostname, &a.Severity, &a.Message, &a.State, &a.Acknowledged, &a.AcknowledgedBy, &a.OpenedAt, &a.ResolvedAt, &a.ProbeID, &a.ProbeName, &a.Masked, &a.MaskedReason); err != nil {
 			core.Fail(w, r, err)
 			return
 		}
@@ -539,11 +547,15 @@ type Rule struct {
 	CreateIncident      bool `json:"create_incident"`
 	IncidentPriority    int  `json:"incident_priority"`
 	IncidentAutoResolve bool `json:"incident_auto_resolve"`
+	// 1.5 : remédiation automatique (script lancé à l'ouverture de l'alerte).
+	RemediationScriptID     *string `json:"remediation_script_id"`
+	RemediationMaxRuns      int     `json:"remediation_max_runs"`      // par machine sur 24 h (1 à 5)
+	RemediationDelaySeconds int     `json:"remediation_delay_seconds"` // délai avant exécution
 }
 
 func (f *feature) loadRules(ctx context.Context, onlyEnabled bool) ([]Rule, error) {
 	q := `SELECT id::text, name, kind, metric, operator, threshold, duration_minutes, param, severity, targets, channel_ids::text[], enabled,
-		create_incident, incident_priority, incident_auto_resolve FROM alert_rules`
+		create_incident, incident_priority, incident_auto_resolve, remediation_script_id::text, remediation_max_runs, remediation_delay_seconds FROM alert_rules`
 	if onlyEnabled {
 		q += " WHERE enabled"
 	}
@@ -558,7 +570,7 @@ func (f *feature) loadRules(ctx context.Context, onlyEnabled bool) ([]Rule, erro
 		var t []byte
 		var th float32
 		if err := rows.Scan(&ru.ID, &ru.Name, &ru.Kind, &ru.Metric, &ru.Operator, &th, &ru.DurationMinutes, &ru.Param, &ru.Severity, &t, &ru.ChannelIDs, &ru.Enabled,
-			&ru.CreateIncident, &ru.IncidentPriority, &ru.IncidentAutoResolve); err != nil {
+			&ru.CreateIncident, &ru.IncidentPriority, &ru.IncidentAutoResolve, &ru.RemediationScriptID, &ru.RemediationMaxRuns, &ru.RemediationDelaySeconds); err != nil {
 			return nil, err
 		}
 		ru.Threshold = float64(th)
@@ -615,6 +627,15 @@ func (f *feature) saveRule(w http.ResponseWriter, r *http.Request) {
 	if in.Targets.Empty() {
 		in.Targets = core.Targets{All: true}
 	}
+	if in.RemediationScriptID != nil && *in.RemediationScriptID == "" {
+		in.RemediationScriptID = nil
+	}
+	in.RemediationMaxRuns = min(max(in.RemediationMaxRuns, 1), 5)
+	in.RemediationDelaySeconds = min(max(in.RemediationDelaySeconds, 0), 3600)
+	if in.RemediationScriptID != nil && !rbac.From(r.Context()).Can("scripts.run") {
+		core.Fail(w, r, core.ErrForbidden("Permission manquante : scripts.run (remédiation)"))
+		return
+	}
 	if err := rbac.CheckTargets(r.Context(), f.d.DB, rbac.From(r.Context()), in.Targets); err != nil {
 		core.Fail(w, r, err)
 		return
@@ -624,16 +645,17 @@ func (f *feature) saveRule(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id == "" {
 		err = f.d.DB.QueryRow(r.Context(), `INSERT INTO alert_rules(name, kind, metric, operator, threshold, duration_minutes, param, severity, targets, channel_ids, enabled,
-			create_incident, incident_priority, incident_auto_resolve)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text[]::uuid[],$11,$12,$13,$14) RETURNING id::text`,
+			create_incident, incident_priority, incident_auto_resolve, remediation_script_id, remediation_max_runs, remediation_delay_seconds)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text[]::uuid[],$11,$12,$13,$14,$15,$16,$17) RETURNING id::text`,
 			in.Name, in.Kind, in.Metric, in.Operator, in.Threshold, in.DurationMinutes, in.Param, in.Severity, t, core.NonNil(in.ChannelIDs), in.Enabled,
-			in.CreateIncident, in.IncidentPriority, in.IncidentAutoResolve).Scan(&id)
+			in.CreateIncident, in.IncidentPriority, in.IncidentAutoResolve, in.RemediationScriptID, in.RemediationMaxRuns, in.RemediationDelaySeconds).Scan(&id)
 	} else {
 		_, err = f.d.DB.Exec(r.Context(), `UPDATE alert_rules SET name=$2, kind=$3, metric=$4, operator=$5, threshold=$6, duration_minutes=$7, param=$8, severity=$9,
 			targets=$10, channel_ids=$11::text[]::uuid[], enabled=$12,
-			create_incident=$13, incident_priority=$14, incident_auto_resolve=$15 WHERE id=$1`,
+			create_incident=$13, incident_priority=$14, incident_auto_resolve=$15,
+			remediation_script_id=$16, remediation_max_runs=$17, remediation_delay_seconds=$18 WHERE id=$1`,
 			id, in.Name, in.Kind, in.Metric, in.Operator, in.Threshold, in.DurationMinutes, in.Param, in.Severity, t, core.NonNil(in.ChannelIDs), in.Enabled,
-			in.CreateIncident, in.IncidentPriority, in.IncidentAutoResolve)
+			in.CreateIncident, in.IncidentPriority, in.IncidentAutoResolve, in.RemediationScriptID, in.RemediationMaxRuns, in.RemediationDelaySeconds)
 	}
 	if err != nil {
 		core.Fail(w, r, err)

@@ -103,28 +103,46 @@ func (f *feature) evaluateRule(ctx context.Context, ru Rule) error {
 
 	// Alertes ouvertes existantes pour la règle.
 	open := map[string]string{}
-	rows, err := f.d.DB.Query(ctx, `SELECT a.id::text, a.machine_id::text FROM alerts a WHERE a.rule_id=$1 AND a.state='open'`, ru.ID)
+	masked := map[string]bool{}
+	rows, err := f.d.DB.Query(ctx, `SELECT a.id::text, a.machine_id::text, a.masked FROM alerts a WHERE a.rule_id=$1 AND a.state='open'`, ru.ID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var id, m string
-		if rows.Scan(&id, &m) == nil {
+		var mk bool
+		if rows.Scan(&id, &m, &mk) == nil {
 			open[m] = id
+			masked[m] = mk
 		}
 	}
 	rows.Close()
 
 	hostnames := f.hostnames(ctx, violating, open)
 	for m, msg := range violating {
-		if _, ok := open[m]; ok {
+		s := suppress(ctx, m)
+		if id, ok := open[m]; ok {
+			// 1.5 : alerte masquée par un parent en panne, parent revenu → alerte normale.
+			if masked[m] && s.MaskedBy == "" && !s.Maintenance {
+				tag, err := f.d.DB.Exec(ctx, `UPDATE alerts SET masked=false, masked_reason='' WHERE id=$1 AND masked`, id)
+				if err == nil && tag.RowsAffected() > 0 {
+					f.notify(ctx, ru, m, hostnames[m], msg, "open")
+					fireAlert(ctx, AlertEvent{AlertID: id, Rule: ru, MachineID: m, Hostname: hostnames[m], Message: msg, State: "open"})
+				}
+			}
 			continue
 		}
+		if s.Maintenance {
+			continue // 1.5 : machine en maintenance, aucune alerte
+		}
 		var id string
-		err := f.d.DB.QueryRow(ctx, `INSERT INTO alerts(rule_id, machine_id, severity, message) VALUES ($1,$2,$3,$4)
-			ON CONFLICT (rule_id, machine_id) WHERE state='open' DO NOTHING RETURNING id::text`, ru.ID, m, ru.Severity, msg).Scan(&id)
+		err := f.d.DB.QueryRow(ctx, `INSERT INTO alerts(rule_id, machine_id, severity, message, masked, masked_reason) VALUES ($1,$2,$3,$4,$5,$6)
+			ON CONFLICT (rule_id, machine_id) WHERE state='open' DO NOTHING RETURNING id::text`, ru.ID, m, ru.Severity, msg, s.MaskedBy != "", s.MaskedBy).Scan(&id)
 		if err != nil {
 			continue // conflit : déjà ouverte
+		}
+		if s.MaskedBy != "" {
+			continue // masquée : ni notification, ni incident, ni remédiation
 		}
 		f.notify(ctx, ru, m, hostnames[m], msg, "open")
 		fireAlert(ctx, AlertEvent{AlertID: id, Rule: ru, MachineID: m, Hostname: hostnames[m], Message: msg, State: "open"})
@@ -134,7 +152,7 @@ func (f *feature) evaluateRule(ctx context.Context, ru Rule) error {
 			continue
 		}
 		tag, err := f.d.DB.Exec(ctx, `UPDATE alerts SET state='resolved', resolved_at=now() WHERE id=$1 AND state='open'`, id)
-		if err == nil && tag.RowsAffected() > 0 {
+		if err == nil && tag.RowsAffected() > 0 && !masked[m] {
 			f.notify(ctx, ru, m, hostnames[m], "Retour à la normale : "+ru.Name, "resolved")
 			fireAlert(ctx, AlertEvent{AlertID: id, Rule: ru, MachineID: m, Hostname: hostnames[m], Message: "Retour à la normale : " + ru.Name, State: "resolved"})
 		}

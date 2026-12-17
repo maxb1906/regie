@@ -678,3 +678,20 @@ func encodePS(s string) string {
 	}
 	return base64.StdEncoding.EncodeToString(b)
 }
+
+// LoadSNMPCred : identifiant SNMP enregistré (déchiffré), pour les sondes (1.5).
+func LoadSNMPCred(ctx context.Context, d *deps.Deps, id string) (SNMPCred, error) {
+	var kind string
+	var enc []byte
+	if err := d.DB.QueryRow(ctx, `SELECT kind, secret_enc FROM credentials WHERE id::text=$1`, id).Scan(&kind, &enc); err != nil {
+		return SNMPCred{}, err
+	}
+	var sec credSecret
+	if err := d.Secrets.OpenJSON(enc, &sec); err != nil {
+		return SNMPCred{}, err
+	}
+	if sec.SNMP == nil {
+		return SNMPCred{}, fmt.Errorf("l'identifiant n'est pas un identifiant SNMP")
+	}
+	return *sec.SNMP, nil
+}

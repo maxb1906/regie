@@ -61,6 +61,7 @@ var paramName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,40}$`)
 
 func register(r chi.Router, d *deps.Deps) {
 	f := &feature{d: d}
+	d.Provide("scripts", f)
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.Require("scripts.read"))
 		r.Get("/api/scripts", f.list)
@@ -543,4 +544,15 @@ func (f *feature) runDueSchedules(ctx context.Context) {
 		}
 		_, _ = f.d.DB.Exec(ctx, `UPDATE schedules SET last_job_id=$2, enabled = CASE WHEN kind='once' THEN false ELSE enabled END WHERE id=$1`, sc.ID, jobID)
 	}
+}
+
+// RunLibraryScript lance un script de la bibliothèque sur une machine, avec ses
+// paramètres par défaut (remédiation automatique, 1.5). Renvoie le job et le nom du script.
+func (f *feature) RunLibraryScript(ctx context.Context, scriptID, machineID, source string) (string, string, error) {
+	s, err := f.load(ctx, scriptID)
+	if err != nil {
+		return "", "", err
+	}
+	jobID, err := f.Dispatch(ctx, s, runInput{Targets: core.Targets{MachineIDs: []string{machineID}}}, source)
+	return jobID, s.Name, err
 }

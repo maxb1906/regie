@@ -468,5 +468,133 @@ if (want('keys')) {
   ok(r.status === 403, 'lecture seule : relevé refusé', r.status)
 }
 
+// ---------------------------------------------------------------- Supervision : sondes, dépendances, maintenance, remédiation
+async function until(fn, ms = 90000, step = 2000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn()
+    if (v || Date.now() > end) return v
+    await sleep(step)
+  }
+}
+if (want('sup')) {
+  const net = await import('node:net')
+  const http = await import('node:http')
+  const tcp = net.createServer((c) => c.end()).listen(0, '127.0.0.1')
+  const web = http.createServer((q, s) => s.end('<h1>Intranet Régie OK</h1>')).listen(0, '127.0.0.1')
+  await sleep(200)
+  const openPort = tcp.address().port
+  const webURL = `http://127.0.0.1:${web.address().port}/`
+  const closed = await new Promise((res) => { const x = net.createServer().listen(0, '127.0.0.1', () => { const p = x.address().port; x.close(() => res(p)) }) })
+  await sql(`DELETE FROM probes WHERE name LIKE 'e2e-%'; DELETE FROM alert_rules WHERE name LIKE 'e2e-%'; DELETE FROM maintenances;`)
+  const mk = async (p) => (await admin('POST', '/api/probes', { interval_seconds: 3600, failures_to_alert: 1, ...p })).data.id
+  // Validation.
+  r = await admin('POST', '/api/probes', { name: 'e2e-x', kind: 'http', target: 'intranet.local' })
+  ok(r.status === 400, 'sonde HTTP sans schéma refusée', r.data)
+  r = await admin('POST', '/api/probes', { name: 'e2e-x', kind: 'tcp', target: '127.0.0.1', port: 0 })
+  ok(r.status === 400, 'sonde TCP sans port refusée', r.data)
+  r = await reader('POST', '/api/probes', { name: 'e2e-x', kind: 'ping', target: '127.0.0.1' })
+  ok(r.status === 403, 'lecture seule : création de sonde refusée', r.status)
+  // Sondes saines.
+  const tcpOK = await mk({ name: 'e2e-tcp', kind: 'tcp', target: '127.0.0.1', port: openPort })
+  const webOK = await mk({ name: 'e2e-web', kind: 'http', target: webURL, params: { keyword: 'Régie OK' } })
+  const ping = await mk({ name: 'e2e-ping', kind: 'ping', target: '127.0.0.1' })
+  for (const [id, label] of [[tcpOK, 'TCP'], [webOK, 'HTTP + mot-clé'], [ping, 'ping']]) {
+    r = await admin('POST', `/api/probes/${id}/check`)
+    ok(r.status === 200 && r.data.ok, `sonde ${label} OK`, r.data)
+  }
+  r = await admin('GET', `/api/probes/${webOK}/results?hours=1`)
+  ok(r.status === 200 && r.data.points.length >= 1 && r.data.availability === 100, 'historique et disponibilité', r.data)
+  // Panne : alerte de sonde + incident.
+  const down = await mk({ name: 'e2e-down', kind: 'tcp', target: '127.0.0.1', port: closed, create_incident: true, severity: 'critical' })
+  r = await admin('POST', `/api/probes/${down}/check`)
+  ok(r.status === 200 && !r.data.ok, 'port fermé : échec', r.data)
+  r = await admin('GET', '/api/alerts?state=open')
+  const al = r.data.find((a) => a.probe_id === down)
+  ok(al && !al.masked && al.probe_name === 'e2e-down', 'alerte de sonde ouverte', al)
+  ok(await until(async () => (await sql(`SELECT count(*) FROM tickets WHERE alert_rule_id='${down}' AND status NOT IN ('resolved','closed');`)) === '1', 10000, 500), 'incident ouvert pour la sonde', null)
+  // Retour : alerte résolue, incident résolu.
+  r = await admin('PUT', `/api/probes/${down}`, { name: 'e2e-down', kind: 'tcp', target: '127.0.0.1', port: openPort, interval_seconds: 3600, failures_to_alert: 1, create_incident: true, severity: 'critical' })
+  r = await admin('POST', `/api/probes/${down}/check`)
+  ok(r.data.ok && !(await admin('GET', '/api/alerts?state=open')).data.some((a) => a.probe_id === down), 'retour à la normale : alerte résolue', r.data)
+  ok(await until(async () => (await sql(`SELECT status FROM tickets WHERE alert_rule_id='${down}' ORDER BY created_at DESC LIMIT 1;`)) === 'resolved', 10000, 500), 'incident résolu automatiquement', null)
+  // Dépendance : enfant masqué tant que le parent est en panne.
+  const parent = await mk({ name: 'e2e-parent', kind: 'tcp', target: '127.0.0.1', port: closed })
+  const child = await mk({ name: 'e2e-child', kind: 'tcp', target: '127.0.0.1', port: closed, create_incident: true })
+  r = await admin('POST', '/api/monitoring/dependencies', { child_kind: 'probe', child_id: child, parent_kind: 'probe', parent_id: parent })
+  ok(r.status === 200, 'dépendance ajoutée', r.data)
+  r = await admin('POST', '/api/monitoring/dependencies', { child_kind: 'probe', child_id: parent, parent_kind: 'probe', parent_id: child })
+  ok(r.status === 400, 'dépendance circulaire refusée', r.data)
+  await admin('POST', `/api/probes/${parent}/check`)
+  await admin('POST', `/api/probes/${child}/check`)
+  let ca = (await admin('GET', '/api/alerts?state=open')).data.find((a) => a.probe_id === child)
+  ok(ca && ca.masked && ca.masked_reason.includes('e2e-parent'), 'alerte de l’enfant masquée', ca)
+  await sleep(1500)
+  ok((await sql(`SELECT count(*) FROM tickets WHERE alert_rule_id='${child}';`)) === '0', 'pas d’incident pour une alerte masquée', null)
+  r = await admin('PUT', `/api/probes/${parent}`, { name: 'e2e-parent', kind: 'tcp', target: '127.0.0.1', port: openPort, interval_seconds: 3600, failures_to_alert: 1 })
+  await admin('POST', `/api/probes/${parent}/check`)
+  await admin('POST', `/api/probes/${child}/check`)
+  ca = (await admin('GET', '/api/alerts?state=open')).data.find((a) => a.probe_id === child)
+  ok(ca && !ca.masked, 'parent revenu, enfant toujours en panne : alerte démasquée', ca)
+  ok(await until(async () => (await sql(`SELECT count(*) FROM tickets WHERE alert_rule_id='${child}';`)) === '1', 10000, 500), 'incident ouvert après démasquage', null)
+  // Maintenance.
+  const maintP = await mk({ name: 'e2e-maint', kind: 'tcp', target: '127.0.0.1', port: closed })
+  r = await admin('POST', '/api/monitoring/maintenances', { scope_kind: 'probe', scope_id: maintP, reason: '', ends_at: new Date(Date.now() + 3600e3).toISOString() })
+  ok(r.status === 400, 'maintenance sans motif refusée', r.data)
+  r = await admin('POST', '/api/monitoring/maintenances', { scope_kind: 'probe', scope_id: maintP, reason: 'test', ends_at: new Date(Date.now() - 60e3).toISOString() })
+  ok(r.status === 400, 'maintenance terminée dans le passé refusée', r.data)
+  r = await admin('POST', '/api/monitoring/maintenances', { scope_kind: 'probe', scope_id: maintP, reason: 'Remplacement du commutateur', ends_at: new Date(Date.now() + 3600e3).toISOString() })
+  ok(r.status === 200, 'maintenance planifiée', r.data)
+  const mid = r.data.id
+  await admin('POST', `/api/probes/${maintP}/check`)
+  ok(!(await admin('GET', '/api/alerts?state=open')).data.some((a) => a.probe_id === maintP), 'en maintenance : aucune alerte', null)
+  r = await admin('GET', '/api/probes')
+  ok(r.data.find((p) => p.id === maintP)?.maintenance === true, 'sonde marquée en maintenance', null)
+  r = await reader('POST', `/api/monitoring/maintenances/${mid}/end`)
+  ok(r.status === 403, 'lecture seule : fin de maintenance refusée', r.status)
+  r = await admin('POST', `/api/monitoring/maintenances/${mid}/end`)
+  ok(r.status === 200, 'maintenance terminée', r.data)
+  await admin('POST', `/api/probes/${maintP}/check`)
+  ok((await admin('GET', '/api/alerts?state=open')).data.some((a) => a.probe_id === maintP), 'après la maintenance : alerte levée', null)
+  r = await admin('GET', '/api/audit?action=monitoring.maintenance_add')
+  ok(r.status === 200 && JSON.stringify(r.data).includes('Remplacement du commutateur'), 'maintenance tracée dans l’audit', r.status)
+
+  // Remédiation automatique sur une règle (machine Windows de test, hors ligne : le job attend).
+  const WIN = '22222222-2222-2222-2222-222222222222'
+  await sql(`UPDATE machines SET online=false, last_seen=now()-interval '2 hours' WHERE id='${WIN}'; DELETE FROM remediation_runs;`)
+  r = await admin('POST', '/api/scripts', { name: 'e2e-redemarrer-service', language: 'powershell', content: 'Restart-Service Spooler', context: 'system', timeout_seconds: 60, params: [], os_filter: [] })
+  ok(r.status === 200, 'script de remédiation créé', r.data)
+  const scriptID = r.data.id
+  r = await admin('POST', '/api/alerts/rules', { name: 'e2e-hors-ligne', kind: 'offline', duration_minutes: 1, severity: 'warning', targets: { machine_ids: [WIN] }, channel_ids: [], enabled: true,
+    create_incident: true, incident_priority: 3, remediation_script_id: scriptID, remediation_max_runs: 1, remediation_delay_seconds: 0 })
+  ok(r.status === 200, 'règle avec remédiation', r.data)
+  const ruleID = r.data.id
+  r = await reader('POST', '/api/alerts/rules', { name: 'e2e-x', kind: 'offline', remediation_script_id: scriptID })
+  ok(r.status === 403, 'lecture seule : règle refusée', r.status)
+  r = await admin('GET', '/api/alerts/rules')
+  ok(r.data.find((x) => x.id === ruleID)?.remediation_script_id === scriptID, 'remédiation enregistrée sur la règle', null)
+  ok(await until(async () => (await sql(`SELECT count(*) FROM remediation_runs WHERE rule_id='${ruleID}' AND job_id IS NOT NULL;`)) === '1', 100000), 'remédiation lancée à l’ouverture de l’alerte', null)
+  ok((await sql(`SELECT created_by_name FROM jobs WHERE id=(SELECT job_id FROM remediation_runs WHERE rule_id='${ruleID}');`)).includes('remédiation'), 'job lancé sous l’acteur « Régie (remédiation) »', null)
+  ok(await until(async () => (await sql(`SELECT count(*) FROM ticket_comments c JOIN tickets t ON t.id=c.ticket_id WHERE t.alert_rule_id='${ruleID}' AND c.body LIKE 'Remédiation automatique lancée%';`)) === '1', 15000, 1000), 'note de remédiation dans l’incident', null)
+  // Nouvelle ouverture dans les 24 h : plafond atteint.
+  await sql(`UPDATE alerts SET state='resolved', resolved_at=now() WHERE rule_id='${ruleID}' AND state='open';`)
+  ok(await until(async () => (await sql(`SELECT count(*) FROM remediation_runs WHERE rule_id='${ruleID}' AND skipped;`)) === '1', 100000), 'plafond sur 24 h : pas de nouvelle exécution', null)
+  ok(await until(async () => (await sql(`SELECT count(*) FROM ticket_comments c JOIN tickets t ON t.id=c.ticket_id WHERE t.alert_rule_id='${ruleID}' AND c.body LIKE '%plafond%';`)) === '1', 15000, 1000), 'note « plafond atteint » dans l’incident', null)
+  // Machine en maintenance : alerte non relevée.
+  r = await admin('POST', '/api/monitoring/maintenances', { scope_kind: 'machine', scope_id: WIN, reason: 'Réinstallation', ends_at: new Date(Date.now() + 3600e3).toISOString() })
+  ok(r.status === 200, 'maintenance de machine', r.data)
+  r = await admin('GET', `/api/machines/${WIN}/supervision`)
+  ok(r.status === 200 && r.data.maintenances[0]?.active, 'maintenance visible sur la fiche', r.data)
+  await sql(`UPDATE alerts SET state='resolved', resolved_at=now() WHERE rule_id='${ruleID}' AND state='open';`)
+  await sleep(65000)
+  ok((await sql(`SELECT count(*) FROM alerts WHERE rule_id='${ruleID}' AND state='open';`)) === '0', 'machine en maintenance : alerte non relevée', null)
+  // Nettoyage.
+  await admin('DELETE', `/api/alerts/rules/${ruleID}`)
+  await admin('DELETE', `/api/scripts/${scriptID}`)
+  await sql(`DELETE FROM maintenances; DELETE FROM probes WHERE name LIKE 'e2e-%'; DELETE FROM jobs WHERE source LIKE 'remediation:%';`)
+  tcp.close()
+  web.close()
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)

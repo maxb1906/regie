@@ -14,6 +14,7 @@ type AlertEvent struct {
 	Hostname  string
 	Message   string
 	State     string // open | resolved
+	ProbeID   string // 1.5 : alerte de sonde (Rule.ID = identifiant de la sonde)
 }
 
 var (
@@ -38,4 +39,35 @@ func fireAlert(ctx context.Context, ev AlertEvent) {
 			fn(ctx, ev)
 		}()
 	}
+}
+
+// ---------- 1.5 : maintenance et dépendances ----------
+
+// Suppression : décision prise avant d'ouvrir (ou de démasquer) une alerte.
+type Suppression struct {
+	Maintenance bool   // en maintenance : aucune alerte levée
+	MaskedBy    string // parent en panne : alerte enregistrée « masquée », sans notification ni incident
+}
+
+var (
+	supMu      sync.RWMutex
+	suppressor func(ctx context.Context, machineID string) Suppression
+)
+
+// SetSuppressor installe la fonction consultée avant chaque alerte de machine
+// (fournie par la fonctionnalité probes).
+func SetSuppressor(fn func(ctx context.Context, machineID string) Suppression) {
+	supMu.Lock()
+	defer supMu.Unlock()
+	suppressor = fn
+}
+
+func suppress(ctx context.Context, machineID string) Suppression {
+	supMu.RLock()
+	fn := suppressor
+	supMu.RUnlock()
+	if fn == nil || machineID == "" {
+		return Suppression{}
+	}
+	return fn(ctx, machineID)
 }

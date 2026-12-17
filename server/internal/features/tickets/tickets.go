@@ -123,6 +123,7 @@ func register(r chi.Router, d *deps.Deps) {
 	f := get(d)
 	d.Provide("tickets", f.svc)
 	monitoring.OnAlert(f.onAlert)
+	d.Subscribe(f.onAlertNote)
 
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.Require("tickets.read"))

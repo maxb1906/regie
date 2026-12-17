@@ -38,8 +38,25 @@ function AlertList({ state }: { state: 'open' | 'resolved' }) {
             label: 'Alerte',
             render: (a) => (
               <div>
-                <div className="cell-main">{a.message}</div>
-                <div className="cell-sub">{a.rule_name}</div>
+                <div className="cell-main">
+                  {a.message}
+                  {a.masked && (
+                    <>
+                      {' '}
+                      <Badge tone="muted">Masquée</Badge>
+                    </>
+                  )}
+                </div>
+                <div className="cell-sub">
+                  {a.probe_id ? (
+                    <Link className="link" to={`/probes/${a.probe_id}`}>
+                      Sonde {a.probe_name}
+                    </Link>
+                  ) : (
+                    a.rule_name
+                  )}
+                  {a.masked && a.masked_reason ? ` · ${a.masked_reason}` : ''}
+                </div>
               </div>
             ),
           },
@@ -97,6 +114,9 @@ interface Rule {
   create_incident?: boolean
   incident_priority?: number
   incident_auto_resolve?: boolean
+  remediation_script_id?: string | null
+  remediation_max_runs?: number
+  remediation_delay_seconds?: number
 }
 
 const kindLabel: Record<string, string> = {
@@ -260,11 +280,59 @@ function RuleModal({ rule, channels, onClose, onSaved }: { rule: Rule; channels:
             )}
           </div>
         </Field>
+        <Remediation f={f} setF={setF} />
         <Field label="Machines concernées">
           <TargetPicker value={f.targets} onChange={(targets) => setF({ ...f, targets })} />
         </Field>
       </div>
     </Modal>
+  )
+}
+
+function Remediation({ f, setF }: { f: Rule; setF: (r: Rule) => void }) {
+  const { can } = useAuth()
+  const scripts = useApi<any[]>(can('scripts.read') ? '/api/scripts' : null)
+  if (!can('scripts.run')) {
+    return f.remediation_script_id ? <Notice tone="info">Remédiation automatique configurée (modifiable avec le droit d’exécuter des scripts).</Notice> : null
+  }
+  return (
+    <Field
+      label="Remédiation automatique"
+      hint="Le script est lancé sur la machine à l’ouverture de l’alerte, sous l’acteur « Régie (remédiation) ». Le résultat est noté dans l’incident lié. Rien n’est lancé pour une alerte masquée ou en maintenance."
+    >
+      <div className="stack">
+        <Select
+          aria-label="Script de remédiation"
+          value={f.remediation_script_id ?? ''}
+          onChange={(e) => setF({ ...f, remediation_script_id: e.target.value || null })}
+          options={[{ value: '', label: 'Aucune' }, ...(scripts.data ?? []).map((s) => ({ value: s.id, label: s.name }))]}
+        />
+        {f.remediation_script_id && (
+          <div className="row">
+            <Select
+              aria-label="Exécutions maximales par machine sur 24 heures"
+              style={{ width: 'auto' }}
+              value={String(f.remediation_max_runs ?? 1)}
+              onChange={(e) => setF({ ...f, remediation_max_runs: Number(e.target.value) })}
+              options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} fois max. par machine sur 24 h` }))}
+            />
+            <Select
+              aria-label="Délai avant exécution"
+              style={{ width: 'auto' }}
+              value={String(f.remediation_delay_seconds ?? 0)}
+              onChange={(e) => setF({ ...f, remediation_delay_seconds: Number(e.target.value) })}
+              options={[
+                { value: '0', label: 'Immédiatement' },
+                { value: '60', label: 'Après 1 minute' },
+                { value: '300', label: 'Après 5 minutes' },
+                { value: '900', label: 'Après 15 minutes' },
+                { value: '3600', label: 'Après 1 heure' },
+              ]}
+            />
+          </div>
+        )}
+      </div>
+    </Field>
   )
 }
 
