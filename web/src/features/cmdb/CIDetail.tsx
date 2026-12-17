@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { allCIPanels } from '@/app/registry'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, qs } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
@@ -232,6 +233,11 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
           </Button>
         </div>
       )}
+      {allCIPanels.filter((p) => !p.perm || can(p.perm)).map((p) => (
+        <Suspense key={p.id} fallback={null}>
+          <p.component ci={ci} />
+        </Suspense>
+      ))}
       <Tabs
         value={tab}
         onChange={setTab}

@@ -163,5 +163,51 @@ if (want('kb')) {
   ok(r.status === 200, 'article supprimé', r.data)
 }
 
+// ---------------------------------------------------------------- Annonces
+if (want('ann')) {
+  const { p: portal } = await portalClient()
+  r = await admin('POST', '/api/cmdb/cis', { class_id: 'application', name: 'Messagerie 150', criticality: 'high' })
+  ok(r.status < 300, 'CI de service créé', r.data)
+  const svc = r.data
+  r = await admin('POST', '/api/tickets', { type: 'incident', title: 'Pas de mails', description: 'Rien ne part', impact: 2, urgency: 2, ci_ids: [svc.id] })
+  const inc = r.data
+  const now = Date.now()
+  r = await admin('POST', '/api/announcements', { kind: 'outage', title: 'Messagerie indisponible', body: 'Nous y travaillons', published: true, ci_ids: [svc.id] })
+  ok(r.status === 200 && r.data.state === 'active' && r.data.cis[0]?.id === svc.id, 'panne annoncée', r.data)
+  const outage = r.data
+  r = await admin('POST', '/api/announcements', { kind: 'maintenance', title: 'Redémarrage des serveurs', starts_at: new Date(now + 86400e3).toISOString(), ends_at: new Date(now + 90000e3).toISOString(), published: true })
+  ok(r.status === 200 && r.data.state === 'upcoming', 'maintenance prévue', r.data)
+  const maint = r.data
+  r = await admin('POST', '/api/announcements', { kind: 'info', title: 'Nouvelle imprimante', starts_at: new Date(now + 86400e3).toISOString(), published: true })
+  const futureInfo = r.data
+  r = await admin('POST', '/api/announcements', { kind: 'info', title: 'Brouillon', published: false })
+  const draft = r.data
+  r = await admin('POST', '/api/announcements', { kind: 'outage', title: 'x', starts_at: new Date(now).toISOString(), ends_at: new Date(now - 1000).toISOString() })
+  ok(r.status === 400, 'fin avant le début refusée', r.status)
+  r = await admin('POST', '/api/announcements', { kind: 'panic', title: 'x' })
+  ok(r.status === 400, 'type inconnu refusé', r.status)
+
+  r = await portal('GET', '/api/portal/announcements')
+  const ids = (r.data ?? []).map((a) => a.id)
+  ok(r.status === 200 && ids.includes(outage.id) && ids.includes(maint.id), 'portail : panne et maintenance prévue affichées', r.data)
+  ok(!ids.includes(futureInfo.id) && !ids.includes(draft.id), 'portail : information future et brouillon masqués', ids)
+  ok(r.data.every((a) => a.created_by === ''), 'portail : auteur non divulgué', r.data)
+  r = await admin('GET', '/api/announcements?filter=outage')
+  ok(r.data.length >= 1 && r.data.some((a) => a.id === outage.id), 'console : bandeau des pannes', r.data)
+  r = await admin('GET', `/api/announcements/ticket/${inc.id}`)
+  ok(r.data.length === 1 && r.data[0].id === outage.id, 'annonce affichée sur le ticket du CI touché', r.data)
+  r = await admin('GET', `/api/announcements/ci/${svc.id}`)
+  ok(r.data.some((a) => a.id === outage.id), 'annonce affichée sur la fiche CI', r.data)
+  r = await reader('GET', '/api/announcements')
+  ok(r.status === 200, 'lecture seule : consultation', r.status)
+  r = await reader('POST', '/api/announcements', { kind: 'info', title: 'non' })
+  ok(r.status === 403, 'lecture seule : publication refusée', r.status)
+  r = await admin('PUT', `/api/announcements/${outage.id}`, { kind: 'outage', title: outage.title, body: '', starts_at: outage.starts_at, ends_at: new Date().toISOString(), published: true, ci_ids: [svc.id] })
+  ok(r.status === 200 && r.data.state === 'ended', 'panne terminée', r.data)
+  r = await portal('GET', '/api/portal/announcements')
+  ok(!r.data.some((a) => a.id === outage.id), 'portail : panne terminée retirée', r.data)
+  for (const a of [maint, futureInfo, draft, outage]) await admin('DELETE', `/api/announcements/${a.id}`)
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)

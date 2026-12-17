@@ -9,6 +9,7 @@ import { CatalogList, CatalogOrder } from './Catalog'
 import { Equipment } from './Equipment'
 import { Home, NewIncident, TicketList, TicketView } from './Tickets'
 import { HelpArticle, HelpList } from './Kb'
+import { PortalAnnouncements } from './Announcements'
 
 // Thème : même préférence que la console, sans importer la console (registre des fonctionnalités).
 function useTheme() {
@@ -298,7 +299,10 @@ function Shell({ me, children }: { me: PortalMe; children: ReactNode }) {
           </button>
         </span>
       </header>
-      <main className="portal-main">{children}</main>
+      <main className="portal-main">
+        <PortalAnnouncements />
+        {children}
+      </main>
     </div>
   )
 }

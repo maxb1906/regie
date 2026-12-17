@@ -75,6 +75,13 @@ export interface Widget {
   component: ComponentType | LazyExoticComponent<ComponentType>
 }
 
+/** Encart ajouté en haut de la fiche CI (1.5). */
+export interface CIPanel {
+  id: string
+  perm?: string
+  component: ComponentType<{ ci: any }> | LazyExoticComponent<ComponentType<{ ci: any }>>
+}
+
 export interface FeatureDef {
   id: string
   routes?: FeatureRoute[]
@@ -82,6 +89,7 @@ export interface FeatureDef {
   machineTabs?: MachineTab[]
   banners?: Banner[]
   ticketPanels?: TicketPanel[]
+  ciPanels?: CIPanel[]
   widgets?: Widget[]
 }
 
@@ -132,4 +140,5 @@ export const allNav = features.flatMap((f) => f.nav ?? []).sort((a, b) => (a.ord
 export const allMachineTabs = features.flatMap((f) => f.machineTabs ?? []).sort((a, b) => a.order - b.order)
 export const allBanners = features.flatMap((f) => f.banners ?? [])
 export const allTicketPanels = features.flatMap((f) => f.ticketPanels ?? []).sort((a, b) => a.order - b.order)
+export const allCIPanels = features.flatMap((f) => f.ciPanels ?? [])
 export const allWidgets = features.flatMap((f) => f.widgets ?? []).sort((a, b) => a.order - b.order)
