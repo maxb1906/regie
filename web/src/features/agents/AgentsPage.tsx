@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '@/lib/api'
+import { api, download } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { bytes, dateTime, osLabel } from '@/lib/format'
 import { DataTable } from '@/components/DataTable'
@@ -32,9 +32,90 @@ function Commands({ commands }: { commands: Record<string, string> }) {
   )
 }
 
-function NewToken({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+type TokenForm = { description: string; group_id: string; max_uses: number; expires_hours: number }
+
+function TokenFields({ f, setF, descriptionHint }: { f: TokenForm; setF: (f: TokenForm) => void; descriptionHint: string }) {
   const groups = useApi<any[]>('/api/groups')
-  const [f, setF] = useState({ description: '', group_id: '', max_uses: 10, expires_hours: 24 })
+  return (
+    <div className="form-grid">
+      <Field label="Description" hint={descriptionHint} wide>
+        <Input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} autoFocus />
+      </Field>
+      <Field label="Groupe d’arrivée" hint="Les machines enrôlées avec ce jeton y sont placées.">
+        <Select value={f.group_id} onChange={(e) => setF({ ...f, group_id: e.target.value })} options={[{ value: '', label: 'Sans groupe' }, ...(groups.data ?? []).map((g) => ({ value: g.id, label: g.name }))]} />
+      </Field>
+      <Field label="Nombre d’utilisations">
+        <Input type="number" min={1} max={1000} value={f.max_uses} onChange={(e) => setF({ ...f, max_uses: Number(e.target.value) })} />
+      </Field>
+      <Field label="Validité (heures)" hint="90 jours maximum">
+        <Input type="number" min={1} max={2160} value={f.expires_hours} onChange={(e) => setF({ ...f, expires_hours: Number(e.target.value) })} />
+      </Field>
+    </div>
+  )
+}
+
+function DownloadInstaller({ bin, onClose, onDone }: { bin: { os: string; arch: string }; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState<TokenForm>({ description: '', group_id: '', max_uses: 10, expires_hours: 24 * 7 })
+  const [done, setDone] = useState(false)
+  const { run, busy } = useAction()
+  const label = `${osLabel[bin.os] ?? bin.os} ${bin.arch}`
+  return (
+    <Modal
+      title={`Installeur ${label}`}
+      onClose={onClose}
+      size="lg"
+      footer={
+        done ? (
+          <Button variant="primary" onClick={onClose}>
+            Terminé
+          </Button>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Annuler
+            </Button>
+            <Button
+              variant="primary"
+              icon="download"
+              busy={busy}
+              onClick={() =>
+                run(async () => {
+                  await download('/api/agents/installer', { ...f, group_id: f.group_id || null, os: bin.os, arch: bin.arch })
+                  setDone(true)
+                  onDone()
+                })
+              }
+            >
+              Télécharger
+            </Button>
+          </>
+        )
+      }
+    >
+      {done ? (
+        <div className="stack">
+          <Notice tone="ok">Installeur téléchargé.</Notice>
+          {bin.os === 'windows' ? (
+            <p>Copiez-le sur le poste et lancez-le d’un double-clic : Windows demande les droits administrateur, puis l’agent s’installe en service et le poste apparaît dans la liste des machines. Si SmartScreen bloque le fichier, choisissez « Informations complémentaires » puis « Exécuter quand même ».</p>
+          ) : (
+            <p>
+              Copiez-le sur la machine puis lancez <span className="mono">sudo sh -c 'chmod +x ./regie-agent-setup-* && ./regie-agent-setup-*'</span>.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="stack">
+          <p>Le fichier contient l’adresse du serveur et un jeton d’enrôlement créé pour lui : il suffit de le lancer sur la machine, sans commande ni jeton à saisir.</p>
+          <Notice tone="warn">Toute personne qui possède ce fichier peut enrôler une machine tant que le jeton est valide. Limitez sa durée et son nombre d’utilisations ; vous pouvez le révoquer dans la liste des jetons.</Notice>
+          <TokenFields f={f} setF={setF} descriptionHint="Ex. « PC du bureau ». Par défaut : « Installeur Windows amd64 »." />
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function NewToken({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [f, setF] = useState<TokenForm>({ description: '', group_id: '', max_uses: 10, expires_hours: 24 })
   const [created, setCreated] = useState<{ token: string; commands: Record<string, string> } | null>(null)
   const { run, busy } = useAction()
   return (
@@ -78,20 +159,7 @@ function NewToken({ onClose, onCreated }: { onClose: () => void; onCreated: () =
           <Commands commands={created.commands} />
         </div>
       ) : (
-        <div className="form-grid">
-          <Field label="Description" hint="Ex. « Postes de l’accueil » ou « Serveurs Proxmox »" wide>
-            <Input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} autoFocus />
-          </Field>
-          <Field label="Groupe d’arrivée" hint="Les machines enrôlées avec ce jeton y sont placées.">
-            <Select value={f.group_id} onChange={(e) => setF({ ...f, group_id: e.target.value })} options={[{ value: '', label: 'Sans groupe' }, ...(groups.data ?? []).map((g) => ({ value: g.id, label: g.name }))]} />
-          </Field>
-          <Field label="Nombre d’utilisations">
-            <Input type="number" min={1} max={1000} value={f.max_uses} onChange={(e) => setF({ ...f, max_uses: Number(e.target.value) })} />
-          </Field>
-          <Field label="Validité (heures)" hint="90 jours maximum">
-            <Input type="number" min={1} max={2160} value={f.expires_hours} onChange={(e) => setF({ ...f, expires_hours: Number(e.target.value) })} />
-          </Field>
-        </div>
+        <TokenFields f={f} setF={setF} descriptionHint="Ex. « Postes de l’accueil » ou « Serveurs Proxmox »" />
       )}
     </Modal>
   )
@@ -142,6 +210,7 @@ export default function AgentsPage() {
   const [create, setCreate] = useState(false)
   const [update, setUpdate] = useState(false)
   const [revoke, setRevoke] = useState<any>(null)
+  const [installer, setInstaller] = useState<{ os: string; arch: string } | null>(null)
   const now = Date.now()
 
   return (
@@ -184,9 +253,12 @@ export default function AgentsPage() {
                       {osLabel[b.os] ?? b.os} {b.arch}
                     </td>
                     <td>{bytes(b.size)}</td>
-                    <td>
-                      <a className="link" href={`/download/agent/${b.os}/${b.arch}`}>
-                        Télécharger
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <Button variant="primary" icon="download" onClick={() => setInstaller(b)}>
+                        Installeur
+                      </Button>{' '}
+                      <a className="link small" href={`/download/agent/${b.os}/${b.arch}`} title="Binaire sans configuration, pour l’installation en ligne de commande">
+                        binaire seul
                       </a>
                     </td>
                   </tr>
@@ -234,6 +306,7 @@ export default function AgentsPage() {
         />
       </Panel>
       {create && <NewToken onClose={() => setCreate(false)} onCreated={tokens.reload} />}
+      {installer && <DownloadInstaller bin={installer} onClose={() => setInstaller(null)} onDone={tokens.reload} />}
       {update && <UpdateModal version={info.data.agent_version} onClose={() => setUpdate(false)} />}
       {revoke && (
         <Confirm

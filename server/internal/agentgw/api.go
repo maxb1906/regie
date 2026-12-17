@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -33,6 +34,7 @@ func (g *Gateway) APIRoutes(r chi.Router) {
 		r.Post("/api/enrollment-tokens", g.createToken)
 		r.Delete("/api/enrollment-tokens/{id}", g.revokeToken)
 		r.Post("/api/agents/update", g.pushUpdate)
+		r.Post("/api/agents/installer", g.downloadInstaller)
 	})
 	r.Get("/api/agents/install-info", g.installInfo)
 }
@@ -72,49 +74,120 @@ func (g *Gateway) listTokens(w http.ResponseWriter, r *http.Request) {
 	core.OK(w, out)
 }
 
-func (g *Gateway) createToken(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Description  string  `json:"description"`
-		GroupID      *string `json:"group_id"`
-		MaxUses      int     `json:"max_uses"`
-		ExpiresHours int     `json:"expires_hours"`
-	}
-	if err := core.Decode(r, &in); err != nil {
-		core.Fail(w, r, err)
-		return
-	}
+type tokenInput struct {
+	Description  string  `json:"description"`
+	GroupID      *string `json:"group_id"`
+	MaxUses      int     `json:"max_uses"`
+	ExpiresHours int     `json:"expires_hours"`
+}
+
+// newToken valide la demande, crée le jeton et l'inscrit au journal d'audit.
+func (g *Gateway) newToken(r *http.Request, in tokenInput, extra map[string]any) (id, token string, err error) {
 	if in.MaxUses <= 0 {
 		in.MaxUses = 1
 	}
 	if in.MaxUses > 1000 {
-		core.Fail(w, r, core.ErrBadRequest("1000 utilisations maximum par jeton"))
-		return
+		return "", "", core.ErrBadRequest("1000 utilisations maximum par jeton")
 	}
 	if in.ExpiresHours <= 0 {
 		in.ExpiresHours = 24
 	}
 	if in.ExpiresHours > 24*90 {
-		core.Fail(w, r, core.ErrBadRequest("Durée de validité limitée à 90 jours"))
-		return
+		return "", "", core.ErrBadRequest("Durée de validité limitée à 90 jours")
 	}
 	if in.GroupID != nil && *in.GroupID == "" {
 		in.GroupID = nil
 	}
 	p := rbac.From(r.Context())
-	token := "rg_" + core.RandomToken(24)
-	var id string
-	err := g.db.QueryRow(r.Context(), `INSERT INTO enrollment_tokens(token_hash, token_hint, description, group_id, max_uses, expires_at, created_by)
+	token = "rg_" + core.RandomToken(24)
+	err = g.db.QueryRow(r.Context(), `INSERT INTO enrollment_tokens(token_hash, token_hint, description, group_id, max_uses, expires_at, created_by)
 		VALUES ($1,$2,$3,$4,$5, now() + $6::interval, $7) RETURNING id::text`,
 		core.SHA256Hex(token), token[:9], in.Description, in.GroupID, in.MaxUses, fmt.Sprintf("%d hours", in.ExpiresHours), p.Username).Scan(&id)
+	if err != nil {
+		return "", "", err
+	}
+	details := map[string]any{"id": id, "max_uses": in.MaxUses, "group_id": in.GroupID, "hours": in.ExpiresHours}
+	for k, v := range extra {
+		details[k] = v
+	}
+	if err := g.audit.Record(r.Context(), "agent.token_create", in.Description, "", details); err != nil {
+		return "", "", err
+	}
+	return id, token, nil
+}
+
+func (g *Gateway) createToken(w http.ResponseWriter, r *http.Request) {
+	var in tokenInput
+	if err := core.Decode(r, &in); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	id, token, err := g.newToken(r, in, nil)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
 	}
-	if err := g.audit.Record(r.Context(), "agent.token_create", in.Description, "", map[string]any{"id": id, "max_uses": in.MaxUses, "group_id": in.GroupID, "hours": in.ExpiresHours}); err != nil {
+	core.JSON(w, http.StatusCreated, map[string]any{"id": id, "token": token, "commands": g.installCommands(token)})
+}
+
+// downloadInstaller crée un jeton et renvoie le binaire d'agent avec sa
+// configuration embarquée : lancé sans argument, il s'installe seul.
+func (g *Gateway) downloadInstaller(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		tokenInput
+		OS   string `json:"os"`
+		Arch string `json:"arch"`
+	}
+	if err := core.Decode(r, &in); err != nil {
 		core.Fail(w, r, err)
 		return
 	}
-	core.JSON(w, http.StatusCreated, map[string]any{"id": id, "token": token, "commands": g.installCommands(token)})
+	if !osArchRe.MatchString(in.OS) || !archRe.MatchString(in.Arch) {
+		core.Fail(w, r, core.ErrBadRequest("Système ou architecture invalide"))
+		return
+	}
+	bin := BinaryPath(g.cfg, in.OS, in.Arch)
+	if _, err := os.Stat(bin); err != nil {
+		core.Fail(w, r, core.ErrNotFound("Binaire d'agent non disponible pour "+in.OS+"/"+in.Arch))
+		return
+	}
+	if in.Description == "" {
+		in.Description = fmt.Sprintf("Installeur %s/%s", in.OS, in.Arch)
+	}
+	_, token, err := g.newToken(r, in.tokenInput, map[string]any{"installer": in.OS + "/" + in.Arch})
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	cfg := proto.InstallerConfig{Server: g.PublicAgentURL(), Token: token, CAFingerprint: g.CAFingerprint()}
+	if err := serveInstaller(w, bin, in.OS, in.Arch, cfg); err != nil {
+		g.log.Error("envoi de l'installeur", "err", err)
+	}
+}
+
+// serveInstaller envoie le binaire suivi de la configuration (jamais mis en cache).
+func serveInstaller(w http.ResponseWriter, bin, osName, arch string, cfg proto.InstallerConfig) error {
+	f, err := os.Open(bin)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	name := fmt.Sprintf("regie-agent-setup-%s-%s", osName, arch)
+	if osName == "windows" {
+		name += ".exe"
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", fmt.Sprint(st.Size()+proto.InstallerTrailerSize(cfg)))
+	if _, err := io.Copy(w, f); err != nil {
+		return err
+	}
+	return proto.AppendInstaller(w, cfg)
 }
 
 func (g *Gateway) installCommands(token string) map[string]string {

@@ -285,6 +285,17 @@ func (f *feature) runScan(ctx context.Context, scanID, cidr string, hosts []stri
 	var mu sync.Mutex
 	var found []Host
 	var done int
+	// Table ARP relevée en cours de scan : sur une grande plage, le noyau peut
+	// purger des entrées avant la fin.
+	arp := map[string]string{}
+	mergeARP := func() {
+		t := ARPTable()
+		mu.Lock()
+		for ip, mac := range t {
+			arp[ip] = mac
+		}
+		mu.Unlock()
+	}
 	var wg sync.WaitGroup
 	for _, ip := range hosts {
 		wg.Add(1)
@@ -301,11 +312,16 @@ func (f *feature) runScan(ctx context.Context, scanID, cidr string, hosts []stri
 			mu.Unlock()
 			if d%16 == 0 {
 				_, _ = f.d.DB.Exec(ctx, `UPDATE discovery_scans SET progress=$2, found=$3 WHERE id=$1`, scanID, d*100/len(hosts), n)
+				mergeARP()
 			}
 		}(ip)
 	}
 	wg.Wait()
-	arp := ARPTable()
+	mergeARP()
+	for _, h := range ARPOnly(hosts, found, arp) {
+		Identify(ctx, &h)
+		found = append(found, h)
+	}
 	for _, h := range found {
 		h.MAC = arp[h.IP]
 		var info *SNMPInfo

@@ -64,6 +64,26 @@ export const api = {
   del: <T = any>(url: string) => request<T>('DELETE', url),
 }
 
+/** POST dont la réponse est un fichier : le navigateur l'enregistre sous le nom donné par le serveur. */
+export async function download(url: string, body: unknown): Promise<void> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+    body: JSON.stringify(body),
+    credentials: 'same-origin',
+  })
+  if (!res.ok) await parse(res)
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'telechargement'
+  const href = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = href
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(href), 60_000)
+}
+
 /** Construit une chaîne de requête en ignorant les valeurs vides. */
 export function qs(params: Record<string, string | number | boolean | undefined | null>) {
   const u = new URLSearchParams()

@@ -91,6 +91,31 @@ func Probe(ctx context.Context, ip string) Host {
 	if !h.Alive {
 		return h
 	}
+	Identify(ctx, &h)
+	return h
+}
+
+// ARPOnly : adresses de la plage absentes des hôtes trouvés mais présentes dans
+// la table ARP. Un poste dont le pare-feu ignore TCP et ICMP (Windows par
+// défaut) répond toujours aux requêtes ARP que déclenchent les sondes, s'il
+// est sur le même segment que le serveur.
+func ARPOnly(hosts []string, found []Host, arp map[string]string) []Host {
+	seen := make(map[string]bool, len(found))
+	for _, h := range found {
+		seen[h.IP] = true
+	}
+	var out []Host
+	for _, ip := range hosts {
+		if mac, ok := arp[ip]; ok && !seen[ip] {
+			out = append(out, Host{IP: ip, Alive: true, MAC: mac})
+		}
+	}
+	return out
+}
+
+// Identify complète un hôte vivant : DNS inverse, nom NetBIOS.
+func Identify(ctx context.Context, h *Host) {
+	ip := h.IP
 	rctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	if names, err := net.DefaultResolver.LookupAddr(rctx, ip); err == nil && len(names) > 0 {
 		h.Hostname = strings.TrimSuffix(names[0], ".")
@@ -99,7 +124,6 @@ func Probe(ctx context.Context, ip string) Host {
 	if slices.Contains(h.OpenPorts, 139) || slices.Contains(h.OpenPorts, 445) {
 		h.NetBIOS = netbiosName(ip)
 	}
-	return h
 }
 
 func ping(ctx context.Context, ip string) bool {

@@ -89,3 +89,18 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - Banc d'essai `tests/proxmox/regie-lxc.test.sh` (54 contrôles) sur un nœud simulé : arguments de `pct create` par défaut et avec options, choix du modèle Debian 13 le plus récent ou réutilisation, archive vérifiée copiée dans le conteneur, `install.sh` lancé avec l'IP ou le nom de console, locale propre dans le conteneur ; refus (non root, PVE 8.2, RAM, vCPU, disque, stockage inactif, numéro pris, pont, IP, passerelle, VLAN, sans terminal) sans rien créer ; archive modifiée, `SHA256SUMS` modifié, autre clé, version absente refusés ; conteneur conservé et commande de suppression affichée si l'installation échoue.
 - Vérification de la vraie version 1.2.0 avec la vraie clé de l'éditeur par la fonction du script (acceptée ; copie modifiée refusée).
 - Pas encore exécuté sur un vrai nœud Proxmox.
+
+## Version 1.3.1
+
+| Correctif | Cause |
+|---|---|
+| Installeur téléchargé depuis la console (page Installer l'agent, bouton « Installeur ») : un jeton d'enrôlement est créé pour lui (groupe, utilisations, validité au choix, 7 jours par défaut) et ajouté avec l'adresse du serveur et l'empreinte de l'AC à la fin du binaire (`proto/installer.go`). Lancé d'un double-clic, l'agent demande l'élévation (UAC), s'installe en service, s'enrôle et garde la fenêtre ouverte sur le résultat. La configuration est retirée du binaire installé ; le lien « binaire seul » reste pour la ligne de commande | Le lien « Télécharger » servait le binaire nu : lancé sans argument, il affichait l'aide et se fermait, sans rien installer |
+| Découverte réseau : les adresses présentes dans la table ARP du serveur (relevée pendant et après le scan) sont retenues même sans réponse TCP ni ping | Un poste Windows au pare-feu par défaut ignore TCP et ICMP mais répond toujours en ARP ; il n'était pas découvert (même segment réseau que le serveur seulement) |
+
+### Vérifications faites (1.3.1)
+
+- Tests Go : format de la configuration embarquée (aller-retour, absence, longueur et JSON abîmés, jeton manquant), copie du binaire installé sans le jeton, envoi de l'installeur (en-têtes, `no-store`, binaire intact), hôtes vus seulement en ARP.
+- `tests/e2e/installer.mjs` (19 contrôles) sur une instance vide : refus sans session, système invalide, binaire absent, plus de 1000 utilisations ; fichier téléchargé exécuté sous Windows (`enroll`, sans service) : il s'enrôle avec son jeton, la machine apparaît dans la console, une utilisation consommée.
+- Balayage des droits : 310 routes, aucun écart.
+- Page et fenêtre de téléchargement parcourues dans un navigateur.
+- Non vérifié ici : double-clic réel avec invite UAC et installation du service (évité sur le PC de développement), détection ARP sur le vrai réseau.

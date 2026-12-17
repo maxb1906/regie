@@ -1,5 +1,7 @@
 // Commande regie-agent : agent Régie (service Windows, systemd, launchd).
 //
+//	regie-agent                        (sans argument : installeur téléchargé depuis la console,
+//	                                    configuration embarquée, voir autoinstall.go)
 //	regie-agent install --server https://regie:8443 --token rg_… --ca-fingerprint …
 //	regie-agent uninstall [--purge]
 //	regie-agent run [--dir …]          (utilisé par le service ; au premier plan en console)
@@ -81,8 +83,7 @@ func serviceConfig(dir string) *service.Config {
 
 func main() {
 	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
+		os.Exit(autoInstall())
 	}
 	cmd := os.Args[1]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
@@ -172,7 +173,7 @@ func install(paths core.Paths, server, token, fp string) error {
 	// Réinstallation : arrêt du service existant avant de remplacer le binaire.
 	_ = svc.Stop()
 	if abs, _ := filepath.Abs(exe); !samePath(abs, target) {
-		if err := copyFile(exe, target); err != nil {
+		if err := copyBinary(exe, target); err != nil {
 			return fmt.Errorf("copie du binaire vers %s : %w", target, err)
 		}
 	}
@@ -207,31 +208,6 @@ func stringsToLower(s string) string {
 		}
 	}
 	return string(b)
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	tmp := dst + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	if runtime.GOOS == "windows" {
-		_ = os.Remove(dst + ".old")
-		_ = os.Rename(dst, dst+".old")
-	}
-	return os.Rename(tmp, dst)
 }
 
 func statusLabel(st service.Status, err error) string {
