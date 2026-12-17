@@ -57,3 +57,19 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - 20 agents simulés : 20 CI créés, vue logique avec sous-réseau et passerelle.
 - Console et portail parcourus dans un navigateur (CMDB, tickets, calendrier, topologie, portail : accueil, catalogue).
 - Correctifs issus de ces essais : requête du calendrier des changements invalide (`AND` manquant), mot de passe du portail trop faible renvoyé en erreur 500 au lieu de 400, incident du portail refusé sans description (le titre suffit désormais), disposition illisible d'un sous-réseau de nombreuses machines (grille), zoom excessif d'une vue à peu de nœuds, case « SLA dépassé » tronquée.
+
+## Version 1.2
+
+| Contenu livré | Écarts |
+|---|---|
+| Détection des nouvelles versions publiées sur le dépôt GitHub (privé : jeton à granularité fine en lecture, chiffré en base), vérification toutes les 6 heures ou à la demande, notes de version, préversions au choix, bandeau « Régie X disponible » pour les administrateurs | — |
+| Mise à jour depuis la console : téléchargement par le serveur, signature de l'éditeur (ed25519) vérifiée, demande déposée pour le service root `regie-update` (unité `.path`) qui revérifie tout, refuse une version plus ancienne, sauvegarde la base, installe, et remet l'ancien binaire en place en cas d'échec ; avancement suivi dans la console, audit | Le service root n'existe qu'à partir d'une installation 1.2 : passage 1.1 → 1.2 à faire une fois à la main |
+| Publication signée : `scripts/publish.sh` (archives, `SHA256SUMS` signé, étiquette, version GitHub), outil `tools/releasekey` (clé de l'éditeur hors du dépôt) ; la CI ne publie plus de version non signée | — |
+| Correctifs : scripts du dépôt rendus exécutables (la publication par la CI de la 1.1.0 échouait), `genfeatures` produit un fichier conforme à `gofmt` | — |
+
+### Vérifications faites (1.2)
+
+- Tests unitaires `selfupdate` : comparaison de versions (préversions), signature valide, `SHA256SUMS` modifié, archive modifiée, signature d'une autre clé, archive d'une autre version, chemins `..`, absolus et liens refusés à l'extraction, refus d'une version égale ou plus ancienne, d'une autre architecture, d'un numéro invalide, d'une archive substituée après vérification ; sous Linux (CI) : installation complète puis échec de l'installeur avec retour à l'ancien binaire.
+- API contre un faux GitHub (21 contrôles) : dépôt privé sans jeton, jeton enregistré et jamais renvoyé, version détectée, préversion proposée seulement si demandée, brouillon ignoré, mauvais jeton, installation refusée hors Linux, version non proposée refusée, quatre routes refusées au rôle lecture seule, audit sans le jeton.
+- Téléchargement réel d'un fichier de la version 1.1.0 du dépôt privé avec le même client : redirection vers le stockage GitHub sans transmettre le jeton, contenu identique.
+- Page et bandeau parcourus dans un navigateur.

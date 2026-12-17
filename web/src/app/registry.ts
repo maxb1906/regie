@@ -43,11 +43,19 @@ export interface MachineTab {
   component: ComponentType<{ machine: Machine }> | LazyExoticComponent<ComponentType<{ machine: Machine }>>
 }
 
+/** Bandeau affiché en haut de toutes les pages (ex. nouvelle version disponible). */
+export interface Banner {
+  id: string
+  perm?: string
+  component: ComponentType | LazyExoticComponent<ComponentType>
+}
+
 export interface FeatureDef {
   id: string
   routes?: FeatureRoute[]
   nav?: NavItem[]
   machineTabs?: MachineTab[]
+  banners?: Banner[]
 }
 
 export function defineFeature(f: FeatureDef): FeatureDef {
@@ -87,3 +95,4 @@ export const features: FeatureDef[] = Object.values(modules)
 export const allRoutes = features.flatMap((f) => f.routes ?? [])
 export const allNav = features.flatMap((f) => f.nav ?? []).sort((a, b) => (a.order ?? 50) - (b.order ?? 50))
 export const allMachineTabs = features.flatMap((f) => f.machineTabs ?? []).sort((a, b) => a.order - b.order)
+export const allBanners = features.flatMap((f) => f.banners ?? [])

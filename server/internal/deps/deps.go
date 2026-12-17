@@ -26,6 +26,7 @@ import (
 
 // Deps : services transverses mis à disposition des fonctionnalités.
 type Deps struct {
+	Version string // version du serveur (app.Version)
 	Cfg     core.Config
 	DB      *pgxpool.Pool
 	Log     *slog.Logger

@@ -5,6 +5,7 @@
 //	regie-server reset-mfa -username admin
 //	regie-server migrate
 //	regie-server version
+//	regie-server apply-update     (service root regie-update, déclenché depuis la console)
 package main
 
 import (
@@ -15,11 +16,13 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
 	"github.com/maxb1906/regie/server/internal/app"
 	"github.com/maxb1906/regie/server/internal/core"
+	"github.com/maxb1906/regie/server/internal/selfupdate"
 )
 
 func main() {
@@ -39,6 +42,28 @@ func main() {
 	}
 	log := newLogger(cfg)
 	slog.SetDefault(log)
+
+	if cmd == "apply-update" {
+		// Exécuté en root par regie-update.service : pas de connexion à la base,
+		// aucun fichier créé dans data_dir à part le statut.
+		if os.Geteuid() != 0 {
+			fatal(fmt.Errorf("apply-update doit être lancé en root (service regie-update)"))
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			fatal(err)
+		}
+		if exe, err = filepath.EvalSymlinks(exe); err != nil {
+			fatal(err)
+		}
+		err = selfupdate.Apply(context.Background(), selfupdate.ApplyOptions{UpdatesDir: cfg.Path("updates"), Current: app.Version, BinPath: exe})
+		if err != nil {
+			log.Error("mise à jour refusée ou échouée", "err", err)
+			os.Exit(1)
+		}
+		log.Info("mise à jour appliquée")
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

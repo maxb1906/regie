@@ -31,6 +31,7 @@ type Config struct {
 	JobsRetentionDays    int      `yaml:"jobs_retention_days"`
 	RustDeskKeyFile      string   `yaml:"rustdesk_key_file"` // clé publique hbbs (id_ed25519.pub)
 	RustDeskHost         string   `yaml:"rustdesk_host"`     // hôte hbbs/hbbr vu par les agents
+	UpdateAPIURL         string   `yaml:"update_api_url"`    // API GitHub des versions publiées (défaut https://api.github.com ; autre valeur pour les essais)
 	Dev                  bool     `yaml:"dev"`
 	LogLevel             string   `yaml:"log_level"`
 }

@@ -4,6 +4,8 @@ Console auto-hébergée d'administration de parc (RMM) pour une organisation jus
 
 Depuis la **1.1** : CMDB (éléments de configuration, relations, impact, contacts, licences et contrats), support ITIL (incidents, demandes, délais de service, changements et CAB), portail utilisateur avec catalogue de demandes (`/portal`), topologie du réseau (collecte SNMP, vues physique, logique et services éditables), politique de mise à jour par anneaux (applications tierces winget/Homebrew, firmware) adossée aux changements.
 
+Depuis la **1.2** : détection des nouvelles versions publiées sur GitHub et mise à jour du serveur depuis la console, archives signées par l'éditeur.
+
 - **Installer** : [docs/installation.md](docs/installation.md)
 - **Exploiter** (sauvegarde, sécurité, dépannage) : [docs/exploitation.md](docs/exploitation.md)
 - **Développer** : [CLAUDE.md](CLAUDE.md), [web/README.md](web/README.md), [docs/adr/](docs/adr/)
@@ -42,7 +44,7 @@ go run ./server/cmd/regie-server -config deploy/dev/regie.dev.yaml serve
 Console sur http://localhost:8080. Pour un agent local : créer un jeton dans **Installer l'agent**, puis
 `go run ./agent/cmd/regie-agent enroll --server https://localhost:8443 --token <jeton> --dir .devdata/agent` et `… run --dir .devdata/agent`.
 
-Construire les archives d'installation : `scripts/release.sh 1.1.0` (ou `make release`).
+Construire les archives d'installation : `scripts/release.sh 1.2.0` (ou `make release`). Publier une version (archives, `SHA256SUMS` signé, étiquette, version GitHub) : `scripts/publish.sh 1.2.0` ; la clé privée de l'éditeur reste hors du dépôt (`~/.regie/release.key`, à conserver dans le gestionnaire de mots de passe) et la clé publique est dans `server/internal/selfupdate/publisher.go`. Les serveurs installés proposent la nouvelle version dans **Mise à jour de Régie**.
 
 Essais de bout en bout contre une instance de test vide (ils créent des données) :
 

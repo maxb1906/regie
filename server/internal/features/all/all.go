@@ -20,4 +20,5 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/tickets"
 	_ "github.com/maxb1906/regie/server/internal/features/topology"
 	_ "github.com/maxb1906/regie/server/internal/features/updatepolicy"
+	_ "github.com/maxb1906/regie/server/internal/features/upgrade"
 )

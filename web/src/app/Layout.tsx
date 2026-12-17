@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
 import { useStored } from '@/lib/hooks'
 import { useAuth } from './auth'
-import { allNav, sections } from './registry'
+import { allBanners, allNav, sections } from './registry'
 
 export function useTheme() {
   const [theme, setTheme] = useStored<'light' | 'dark' | 'auto'>('regie.theme', 'auto')
@@ -92,6 +92,13 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" className="content">
+          {allBanners
+            .filter((b) => !b.perm || can(b.perm))
+            .map((b) => (
+              <Suspense key={b.id} fallback={null}>
+                <b.component />
+              </Suspense>
+            ))}
           {children}
         </main>
       </div>

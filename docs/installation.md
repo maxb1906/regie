@@ -86,6 +86,16 @@ sudo ./install.sh --upgrade
 
 Une sauvegarde de la base est faite dans `/var/lib/regie/backups/` avant la migration. Les agents reçoivent la nouvelle version (binaire signé par le serveur) à leur reconnexion ; **Installer l'agent > Pousser la mise à jour** l'impose aux machines en ligne.
 
+### Depuis la console (1.2 et suivantes)
+
+À partir de la 1.2, **Administration > Mise à jour de Régie** détecte les nouvelles versions publiées sur le dépôt GitHub et les installe en un clic (même procédure que ci-dessus : sauvegarde, migration, redémarrage ; retour à l'ancienne version en cas d'échec).
+
+1. Une installation 1.1 passe **une fois** à la 1.2 à la main (commandes ci-dessus) : c'est ce qui installe le service `regie-update`.
+2. Dépôt privé : sur GitHub, **Settings > Developer settings > Fine-grained tokens > Generate new token**, accès au seul dépôt `maxb1906/regie`, permission **Contents : Read-only**, durée d'un an au plus. Coller le jeton dans **Mise à jour de Régie > Source des versions** : il est chiffré en base et jamais réaffiché. Le noter dans le gestionnaire de mots de passe avec sa date d'expiration.
+3. **Vérifier maintenant**, puis **Mettre à jour vers X.Y.Z** (le numéro de version est demandé en confirmation).
+
+Sécurité : le serveur (sans privilège) télécharge l'archive et vérifie la signature de l'éditeur (clé publique compilée dans Régie) ; il dépose une demande que le service root `regie-update` revérifie entièrement (signature, empreinte, version strictement plus récente, architecture) avant d'installer. Une archive non signée par l'éditeur, modifiée, ou plus ancienne est refusée. Le déroulé est conservé dans `/var/lib/regie/updates/<version>/install.log`.
+
 ## Désinstaller
 
 ```sh

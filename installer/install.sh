@@ -99,6 +99,8 @@ wait_healthy() {
 # ---------------------------------------------------------------- désinstallation
 if [ "$MODE" = uninstall ]; then
 	say "Arrêt et suppression des services"
+	systemctl disable --now regie-update.path 2>/dev/null || true
+	rm -f /etc/systemd/system/regie-update.path /etc/systemd/system/regie-update.service
 	for s in regie hbbs hbbr; do
 		systemctl disable --now "$s" 2>/dev/null || true
 		rm -f "/etc/systemd/system/$s.service"
@@ -138,6 +140,37 @@ install_binaries() {
 	fi
 }
 
+# Service root de mise à jour (1.2) : la console dépose data_dir/updates/request.json
+# après avoir vérifié la signature de l'éditeur ; ce service revérifie tout puis
+# lance install.sh --upgrade depuis l'archive. Le service regie reste sans privilège.
+install_update_service() {
+	install -d -o "$SVC_USER" -g "$SVC_USER" -m 0750 "$DATA/updates"
+	cat > /etc/systemd/system/regie-update.service <<EOF
+[Unit]
+Description=Régie — mise à jour demandée depuis la console
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$PREFIX/bin/regie-server -config $ETC/regie.yaml apply-update
+TimeoutStartSec=45min
+EOF
+	cat > /etc/systemd/system/regie-update.path <<EOF
+[Unit]
+Description=Régie — surveillance des demandes de mise à jour
+
+[Path]
+PathExists=$DATA/updates/request.json
+Unit=regie-update.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	systemctl daemon-reload
+	systemctl enable regie-update.path >/dev/null 2>&1 || true
+	systemctl start regie-update.path 2>/dev/null || true
+}
+
 # ---------------------------------------------------------------- mise à jour
 if [ "$MODE" = upgrade ]; then
 	[ -f "$ETC/regie.yaml" ] || die "aucune installation trouvée ($ETC/regie.yaml absent)."
@@ -149,6 +182,7 @@ if [ "$MODE" = upgrade ]; then
 	info "Sauvegarde : $BK"
 	systemctl stop regie
 	install_binaries
+	install_update_service
 	systemctl start regie
 	wait_healthy
 	say "Régie $VERSION est en service. Les agents se mettent à jour d'eux-mêmes à leur prochaine connexion."
@@ -394,6 +428,7 @@ systemctl daemon-reload
 systemctl enable regie >/dev/null
 systemctl restart regie
 wait_healthy
+install_update_service
 
 ADMIN_MSG=""
 if [ "$(psql_admin -d regie -c "SELECT count(*) FROM users")" = 0 ]; then

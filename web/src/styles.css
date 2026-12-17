@@ -2008,3 +2008,59 @@ button.link {
 .toolbar .check input {
   margin-top: 0;
 }
+
+/* v1.2 — mise à jour de Régie */
+.upgrade-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.release-notes,
+.log-box {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.upgrade-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.upgrade-steps li {
+  counter-increment: step;
+  padding: 5px 12px 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.upgrade-steps li::before {
+  content: counter(step) ' ';
+  font-weight: 700;
+  margin-right: 4px;
+}
+.upgrade-steps li.done {
+  color: var(--scene);
+  border-color: var(--scene);
+}
+.upgrade-steps li.current {
+  color: var(--projecteur-ink);
+  background: var(--projecteur);
+  border-color: var(--projecteur);
+  font-weight: 700;
+}

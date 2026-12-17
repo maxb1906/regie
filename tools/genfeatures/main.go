@@ -59,11 +59,14 @@ func write(file, pkg, doc, prefix string, names, extra []string) {
 	b.WriteString("// Code généré par tools/genfeatures ; NE PAS MODIFIER.\n\n")
 	b.WriteString("// " + doc + "\n")
 	b.WriteString("package " + pkg + "\n\nimport (\n")
+	// Imports triés comme le ferait gofmt (la CI vérifie gofmt -l).
+	all := append([]string{}, extra...)
 	for _, n := range names {
-		fmt.Fprintf(&b, "\t_ %q\n", prefix+n)
+		all = append(all, prefix+n)
 	}
-	for _, e := range extra {
-		fmt.Fprintf(&b, "\t_ %q\n", e)
+	sort.Strings(all)
+	for _, p := range all {
+		fmt.Fprintf(&b, "\t_ %q\n", p)
 	}
 	b.WriteString(")\n")
 	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {

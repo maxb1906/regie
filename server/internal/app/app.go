@@ -66,7 +66,7 @@ func New(ctx context.Context, cfg core.Config, log *slog.Logger) (*App, error) {
 		hub.Ack.LatestAgentVersion = v
 	}
 
-	d := &deps.Deps{Cfg: cfg, DB: db, Log: log, Secrets: secrets, Auth: au, Audit: aud, CA: ca, Hub: hub, Gateway: gw, Jobs: js}
+	d := &deps.Deps{Version: Version, Cfg: cfg, DB: db, Log: log, Secrets: secrets, Auth: au, Audit: aud, CA: ca, Hub: hub, Gateway: gw, Jobs: js}
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
