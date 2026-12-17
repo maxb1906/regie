@@ -304,5 +304,143 @@ if (want('reports')) {
   ok(r.status === 200, 'planification supprimée', r.data)
 }
 
+// SQL direct dans le schéma de test (données de CVE impossibles à obtenir sans vrais postes).
+// REGIE_PSQL (chemin de psql), REGIE_TEST_SCHEMA (regie15), PG* (connexion).
+async function sql(script) {
+  const { execFileSync } = await import('node:child_process')
+  const schema = process.env.REGIE_TEST_SCHEMA ?? 'regie15'
+  return execFileSync(process.env.REGIE_PSQL ?? 'psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-h', process.env.PGHOST ?? 'localhost', '-U', process.env.PGUSER ?? 'regie', '-d', process.env.PGDATABASE ?? 'regie'], {
+    input: `SET search_path=${schema};\n${script}`,
+    encoding: 'utf8',
+  }).trim()
+}
+
+// ---------------------------------------------------------------- CVE Windows / tiers, KEV / EPSS, correctifs, exceptions
+if (want('vuln')) {
+  const WIN = '22222222-2222-2222-2222-222222222222'
+  const DEB = '11111111-1111-1111-1111-111111111111'
+  // Sources externes coupées pendant le test (pas de téléchargement MSRC / KEV qui écraserait les données injectées).
+  r = await admin('PUT', '/api/vulns/settings', { windows: false, priority: false, third_party: false })
+  ok(r.status === 200 && r.data.windows === false && !('nvd_key_enc' in r.data), 'sources externes coupées', r.data)
+  const eco = (await sql(`SELECT ecosystem FROM vuln_machine_pkgs WHERE machine_id='${DEB}' LIMIT 1;`)) || 'Debian:13'
+  await sql(`
+    INSERT INTO machines(id, hostname, os, os_name, os_version, arch, agent_version, ip, online) VALUES
+      ('${DEB}','lxc-test-deb13','linux','Debian GNU/Linux 13 (trixie)','13','amd64','1.4.1','192.168.1.240',true),
+      ('${WIN}','pc-test-win11','windows','Windows 11 Pro','10.0.26100','amd64','1.4.0','192.168.1.241',false) ON CONFLICT DO NOTHING;
+    DELETE FROM patches_missing WHERE machine_id IN ('${WIN}','${DEB}');
+    INSERT INTO patches_missing(machine_id, patch_id, title, kb, category) VALUES
+      ('${WIN}','kb-test-1','2026-11 Mise à jour cumulative pour Windows 11 (KB5131085)','KB5131085','security'),
+      ('${WIN}','winget:7zip.7zip','7-Zip 24.09 (24.08)','','thirdparty'),
+      ('${DEB}','openssh-server','openssh-server 1:9.7p1-7','','security'),
+      ('${DEB}','openssh-client','openssh-client 1:9.7p1-7','','security'),
+      ('${DEB}','bash','bash 5.2.21-3','','other');
+    INSERT INTO vuln_kb_cves(kb, cve, doc_id) VALUES ('5131085','CVE-2026-100223','test'), ('5131085','CVE-2026-102200','test') ON CONFLICT DO NOTHING;
+    INSERT INTO vuln_cves(cve, summary, score, severity) VALUES
+      ('CVE-2026-100223','Windows NTFS Elevation of Privilege Vulnerability',7.8,'high'),
+      ('CVE-2026-102200','Windows NTFS Tampering Vulnerability',4.7,'medium'),
+      ('CVE-2024-11477','7-Zip Zstandard integer underflow',7.8,'high'),
+      ('CVE-2024-6387','regreSSHion',8.1,'high') ON CONFLICT (cve) DO NOTHING;
+    DELETE FROM vuln_kev; DELETE FROM vuln_epss;
+    INSERT INTO vuln_kev(cve, name) VALUES ('CVE-2026-102200','Test KEV');
+    INSERT INTO vuln_epss(cve, epss, percentile) VALUES ('CVE-2024-11477',0.42,0.98);
+    DELETE FROM inventory_software WHERE machine_id='${WIN}';
+    INSERT INTO inventory_software(machine_id, name, version) VALUES ('${WIN}','7-Zip 24.08 (x64)','24.08'), ('${WIN}','GitHub Desktop','3.4.9');
+    INSERT INTO vuln_nvd_products(cpe, synced_at, cves) VALUES ('7-zip:7-zip', now(), 1) ON CONFLICT (cpe) DO UPDATE SET synced_at=now();
+    DELETE FROM vuln_nvd_matches WHERE cpe='7-zip:7-zip';
+    INSERT INTO vuln_nvd_matches(cpe, cve, version, end_excl) VALUES ('7-zip:7-zip','CVE-2024-11477','*','24.09'), ('7-zip:7-zip','CVE-2018-10115','*','18.05');
+    INSERT INTO vuln_machine_pkgs(machine_id, ecosystem, name, version) VALUES ('${DEB}','${eco}','openssh','1:9.7p1-6') ON CONFLICT DO NOTHING;
+    INSERT INTO vuln_matches(ecosystem, name, version, cve, osv_id, fixed) VALUES ('${eco}','openssh','1:9.7p1-6','CVE-2024-6387','TEST-1','1:9.7p1-7') ON CONFLICT DO NOTHING;
+    DELETE FROM vuln_exceptions;`)
+  // Logiciels tiers : activation, puis calcul des CVE probables (passage des sources).
+  r = await admin('PUT', '/api/vulns/settings', { third_party: true, nvd_key: 'cle-nvd-de-test' })
+  ok(r.status === 200 && r.data.third_party && r.data.nvd_key_set, 'logiciels tiers activés, clé NVD enregistrée', r.data)
+  ok(!(await sql(`SELECT value::text FROM settings WHERE key='vuln.settings';`)).includes('cle-nvd-de-test'), 'clé NVD chiffrée en base')
+  let nvd = []
+  for (let i = 0; i < 40 && !nvd.length; i++) {
+    await sleep(1500)
+    nvd = (await admin('GET', '/api/vulns?source=nvd')).data.items ?? []
+  }
+  ok(nvd.length === 1 && nvd[0].cve === 'CVE-2024-11477' && nvd[0].probable && nvd[0].fixes[0] === '7-Zip 24.09 (24.08)', '7-Zip 24.08 : CVE probable, corrigée par winget', nvd)
+  r = await admin('GET', '/api/vulns')
+  const items = r.data.items
+  const win = items.find((x) => x.cve === 'CVE-2026-100223')
+  ok(win && win.sources.join() === 'msrc' && win.fixes[0] === 'KB5131085' && !win.probable, 'KB manquant → CVE Windows', win)
+  ok(items[0]?.cve === 'CVE-2026-102200' && items[0].kev, 'CVE exploitée (KEV) en tête malgré un score bas', items.slice(0, 3).map((x) => x.cve))
+  ok(items[1]?.cve === 'CVE-2024-11477' && items[1].epss > 0.4, 'EPSS ≥ 10 % ensuite', items.slice(0, 3).map((x) => x.cve))
+  ok(items.some((x) => x.cve === 'CVE-2024-6387' && x.sources.includes('osv')), 'CVE Linux (OSV) toujours listée', null)
+  ok(!items.some((x) => x.cve === 'CVE-2018-10115'), 'version corrigée (7-Zip ≥ 18.05) non signalée', null)
+  r = await admin('GET', '/api/vulns?kev=true')
+  ok(r.data.items.length === 1, 'filtre « exploitées »', r.data.items.map((x) => x.cve))
+  r = await admin('GET', `/api/machines/${WIN}/vulns`)
+  ok(r.data.supported && r.data.items.length === 3 && r.data.items[0].kev, 'onglet machine Windows : 3 CVE, KEV d’abord', r.data)
+  r = await admin('GET', '/api/vulns/fixes')
+  const fx = Object.fromEntries((r.data ?? []).map((f) => [f.id, f]))
+  ok(fx['kb:5131085']?.cves === 2 && fx['kb:5131085'].kev === 1 && fx['kb:5131085'].label === 'KB5131085', 'correctif KB5131085 : ferme 2 CVE dont 1 exploitée', fx['kb:5131085'])
+  ok(fx['winget:7zip.7zip']?.cves === 1 && fx['winget:7zip.7zip'].probable, 'correctif winget 7-Zip (probable)', fx['winget:7zip.7zip'])
+  ok(fx['pkg:openssh']?.label === 'Paquet openssh', 'correctif paquet openssh', fx['pkg:openssh'])
+  ok(r.data[0]?.id === 'kb:5131085', 'correctif avec CVE exploitée en tête', r.data.map((f) => f.id))
+  // Déploiement : un job par ensemble de mises à jour.
+  r = await admin('POST', '/api/vulns/fixes/deploy', { fixes: ['kb:5131085', 'winget:7zip.7zip', 'pkg:openssh'], reboot: 'never' })
+  ok(r.status === 200 && r.data.job_ids.length === 2 && r.data.machines === 2, 'déploiement : 2 jobs pour 2 machines', r.data)
+  const payloads = (await sql(`SELECT string_agg(payload::text, ' | ' ORDER BY payload::text) FROM jobs WHERE id::text IN ('${r.data.job_ids.join("','")}');`))
+  ok(payloads.includes('"kb-test-1"') && payloads.includes('"winget:7zip.7zip"') && payloads.includes('"openssh-client"') && payloads.includes('"openssh-server"') && !payloads.includes('"bash"'), 'paquets binaires issus d’openssh, KB et winget', payloads)
+  r = await admin('POST', '/api/vulns/fixes/deploy', { fixes: ['kb:9999999'] })
+  ok(r.status === 409, 'correctif proposé nulle part : refusé', r.data)
+  r = await admin('POST', '/api/vulns/fixes/deploy', { fixes: ['rm -rf'] })
+  ok(r.status === 400, 'identifiant de correctif invalide', r.data)
+  // Exceptions.
+  const in3m = new Date(Date.now() + 90 * 864e5).toISOString()
+  r = await admin('POST', '/api/vulns/exceptions', { kind: 'cve', value: 'CVE-2026-100223', reason: '', expires_at: in3m })
+  ok(r.status === 400, 'exception sans motif refusée', r.data)
+  r = await admin('POST', '/api/vulns/exceptions', { kind: 'cve', value: 'CVE-2026-100223', reason: 'test', expires_at: new Date(Date.now() + 400 * 864e5).toISOString() })
+  ok(r.status === 400, 'exception à plus d’un an refusée', r.data)
+  r = await admin('POST', '/api/vulns/exceptions', { kind: 'cve', value: 'CVE-2026-100223', reason: 'test', expires_at: new Date(Date.now() - 864e5).toISOString() })
+  ok(r.status === 400, 'exception déjà échue refusée', r.data)
+  r = await admin('POST', '/api/vulns/exceptions', { kind: 'cve', value: 'cve-2026-100223', reason: 'Poste isolé', expires_at: in3m })
+  ok(r.status === 200, 'exception sur une CVE', r.data)
+  const exc1 = r.data.id
+  r = await admin('GET', '/api/vulns')
+  ok(!r.data.items.some((x) => x.cve === 'CVE-2026-100223'), 'CVE masquée par l’exception', null)
+  r = await admin('GET', '/api/vulns/fixes')
+  ok(r.data.find((f) => f.id === 'kb:5131085')?.cves === 1, 'le correctif ne compte plus la CVE acceptée', r.data[0])
+  r = await admin('POST', '/api/vulns/exceptions', { kind: 'fix', value: 'winget:7zip.7zip', reason: 'Version imposée par le logiciel métier', expires_at: in3m })
+  ok(r.status === 200, 'exception sur un correctif', r.data)
+  r = await admin('GET', '/api/vulns/fixes')
+  ok(!r.data.some((f) => f.id === 'winget:7zip.7zip'), 'correctif accepté masqué', r.data.map((f) => f.id))
+  // Échéance passée : la CVE réapparaît.
+  await sql(`UPDATE vuln_exceptions SET expires_at = now() - interval '1 minute' WHERE id='${exc1}';`)
+  r = await admin('GET', '/api/vulns')
+  ok(r.data.items.some((x) => x.cve === 'CVE-2026-100223'), 'exception échue : la CVE réapparaît', null)
+  r = await admin('GET', '/api/vulns/exceptions')
+  ok(r.data.length === 2 && r.data.some((x) => !x.active), 'liste des exceptions (une échue)', r.data)
+  // Droits.
+  r = await reader('GET', '/api/vulns/fixes')
+  ok(r.status === 200, 'lecture seule : correctifs visibles', r.status)
+  r = await reader('POST', '/api/vulns/fixes/deploy', { fixes: ['kb:5131085'] })
+  ok(r.status === 403, 'lecture seule : déploiement refusé', r.status)
+  r = await reader('POST', '/api/vulns/exceptions', { kind: 'cve', value: 'CVE-2026-100223', reason: 'x', expires_at: in3m })
+  ok(r.status === 403, 'lecture seule : exception refusée', r.status)
+  r = await reader('GET', '/api/vulns/cpe-rules')
+  ok(r.status === 403, 'lecture seule : règles CPE refusées', r.status)
+  // Règles CPE.
+  r = await admin('GET', '/api/vulns/cpe-rules')
+  ok(r.status === 200 && r.data.rules.length >= 40 && !r.data.custom, 'règles CPE par défaut', r.data.rules?.length)
+  r = await admin('PUT', '/api/vulns/cpe-rules', { rules: [{ pattern: 'X', cpe: 'pas un cpe', winget_id: '' }] })
+  ok(r.status === 400, 'règle CPE invalide refusée', r.data)
+  r = await admin('PUT', '/api/vulns/cpe-rules', { rules: [...(await admin('GET', '/api/vulns/cpe-rules')).data.rules, { pattern: 'GitHub Desktop', cpe: 'github:desktop', winget_id: 'GitHub.GitHubDesktop' }] })
+  ok(r.status === 200 && r.data.rules.at(-1).cpe === 'github:desktop', 'règle CPE ajoutée', r.data.rules?.at(-1))
+  await sleep(1500)
+  ok((await sql(`SELECT count(*) FROM vuln_nvd_products WHERE cpe='github:desktop';`)) === '1', 'nouveau produit suivi sur NVD', null)
+  r = await admin('PUT', '/api/vulns/cpe-rules', { reset: true })
+  ok(r.status === 200 && r.data.rules.length === (await admin('GET', '/api/vulns/cpe-rules')).data.rules.length, 'règles par défaut rétablies', null)
+  // Rapport PDF des CVE.
+  r = await admin('POST', '/api/reports/generate', { kind: 'cves' })
+  ok(r.status === 200 && r.data.size_bytes > 1200, 'rapport PDF des CVE', r.data)
+  // Nettoyage : sources rétablies (MSRC, KEV et EPSS se synchronisent ensuite pour de vrai).
+  await sql(`DELETE FROM vuln_exceptions; DELETE FROM vuln_nvd_products WHERE cpe='github:desktop';`)
+  r = await admin('PUT', '/api/vulns/settings', { windows: true, priority: true, third_party: false, nvd_key: '' })
+  ok(r.status === 200 && r.data.windows && !r.data.nvd_key_set, 'sources rétablies, clé NVD effacée', r.data)
+}
+
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
 process.exit(fails ? 1 : 0)

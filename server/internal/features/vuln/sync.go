@@ -20,7 +20,11 @@ const (
 
 // Settings : réglages de l'analyse (clé « vuln.settings »).
 type Settings struct {
-	Enabled bool `json:"enabled"`
+	Enabled    bool   `json:"enabled"`     // analyse des CVE (OSV pour Linux, 1.4.1)
+	Windows    bool   `json:"windows"`     // KB Windows → CVE (MSRC), 1.5
+	ThirdParty bool   `json:"third_party"` // logiciels tiers (NVD), 1.5
+	Priority   bool   `json:"priority"`    // KEV et EPSS, 1.5
+	NVDKeyEnc  []byte `json:"nvd_key_enc,omitempty"`
 }
 
 // Status : état du dernier passage (clé « vuln.status »).
@@ -31,7 +35,7 @@ type Status struct {
 }
 
 func (f *feature) settings(ctx context.Context) Settings {
-	s := Settings{Enabled: true}
+	s := Settings{Enabled: true, Windows: true, Priority: true}
 	var raw []byte
 	if err := f.d.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key='vuln.settings'`).Scan(&raw); err == nil {
 		_ = json.Unmarshal(raw, &s)
