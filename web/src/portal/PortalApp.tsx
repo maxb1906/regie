@@ -8,6 +8,7 @@ import { Account } from './Account'
 import { CatalogList, CatalogOrder } from './Catalog'
 import { Equipment } from './Equipment'
 import { Home, NewIncident, TicketList, TicketView } from './Tickets'
+import { HelpArticle, HelpList } from './Kb'
 
 // Thème : même préférence que la console, sans importer la console (registre des fonctionnalités).
 function useTheme() {
@@ -286,6 +287,7 @@ function Shell({ me, children }: { me: PortalMe; children: ReactNode }) {
           </NavLink>
           <NavLink to="/tickets">Mes demandes</NavLink>
           <NavLink to="/catalog">Catalogue</NavLink>
+          <NavLink to="/help">Aide</NavLink>
           <NavLink to="/equipment">Mon matériel</NavLink>
           <NavLink to="/account">Mon compte</NavLink>
         </nav>
@@ -326,6 +328,8 @@ function Gate() {
         <Route path="/tickets" element={<TicketList />} />
         <Route path="/tickets/new" element={<NewIncident />} />
         <Route path="/tickets/:id" element={<TicketView />} />
+        <Route path="/help" element={<HelpList />} />
+        <Route path="/help/:id" element={<HelpArticle />} />
         <Route path="/catalog" element={<CatalogList />} />
         <Route path="/catalog/:id" element={<CatalogOrder />} />
         <Route path="/equipment" element={<Equipment />} />

@@ -40,6 +40,7 @@ type Deps struct {
 
 	svcMu    sync.RWMutex
 	services map[string]any
+	subs     []Subscriber
 }
 
 // Provide publie un service partagé entre fonctionnalités (ex. "notifier").

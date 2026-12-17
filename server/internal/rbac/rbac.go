@@ -166,4 +166,5 @@ var AllPermissions = []string{
 	"users.admin", "settings.admin", "agents.enroll",
 	"cmdb.read", "cmdb.write", "tickets.read", "tickets.write", "tickets.assign",
 	"changes.approve", "topology.edit", "updatepolicy.read", "updatepolicy.manage",
+	"kb.read", "kb.write", "announcements.write", "reports.read", "reports.manage", "diskkeys.read", "power.use",
 }

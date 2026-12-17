@@ -632,3 +632,19 @@ func (f *feature) resetMFA(w http.ResponseWriter, r *http.Request) {
 	_ = f.d.Audit.Record(ctx, "portal.reset_mfa", name, "", nil)
 	core.OK(w, map[string]any{"ok": true})
 }
+
+// ---------- Extension (1.5) ----------
+
+// RequireContact : middleware de session du portail, pour les routes que
+// d'autres fonctionnalités ajoutent sous /api/portal/ (base de connaissances,
+// annonces). Le portail fermé, une session absente ou un second facteur
+// manquant sont refusés comme pour les routes du portail.
+func RequireContact(d *deps.Deps) func(http.Handler) http.Handler { return get(d).middleware }
+
+// ContactID : contact connecté au portail (vide hors des routes RequireContact).
+func ContactID(ctx context.Context) string {
+	if s := from(ctx); s != nil {
+		return s.ContactID
+	}
+	return ""
+}

@@ -5,6 +5,7 @@ import { useApi } from '@/lib/hooks'
 import { bytes, dateTime } from '@/lib/format'
 import { Badge, Button, Check, Empty, ErrorBox, Field, Input, Loading, Panel, Select, Textarea, useAction, type Tone } from '@/components/ui'
 import type { PortalMe } from './PortalApp'
+import { KbSuggestions } from './Kb'
 
 const statusTone: Record<string, Tone> = {
   new: 'info',
@@ -146,6 +147,7 @@ export function NewIncident() {
           </div>
         </form>
       </Panel>
+      <KbSuggestions text={`${v.title} ${v.description}`} />
     </div>
   )
 }

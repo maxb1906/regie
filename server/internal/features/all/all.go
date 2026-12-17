@@ -11,6 +11,7 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/config"
 	_ "github.com/maxb1906/regie/server/internal/features/discovery"
 	_ "github.com/maxb1906/regie/server/internal/features/inventory"
+	_ "github.com/maxb1906/regie/server/internal/features/kb"
 	_ "github.com/maxb1906/regie/server/internal/features/monitoring"
 	_ "github.com/maxb1906/regie/server/internal/features/patch"
 	_ "github.com/maxb1906/regie/server/internal/features/portal"

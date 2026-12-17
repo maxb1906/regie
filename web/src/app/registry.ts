@@ -53,12 +53,36 @@ export interface Banner {
   component: ComponentType | LazyExoticComponent<ComponentType>
 }
 
+/** Panneau ajouté à la colonne latérale de la fiche ticket (1.5). */
+export interface TicketPanel {
+  id: string
+  order: number
+  perm?: string
+  component: ComponentType<{ ticket: any; reload: () => void }> | LazyExoticComponent<ComponentType<{ ticket: any; reload: () => void }>>
+}
+
+/** Widget du tableau de bord (1.5) ; chaque utilisateur choisit les siens. */
+export interface Widget {
+  id: string
+  label: string
+  description: string
+  perm?: string
+  /** Largeur par défaut, en colonnes sur 4. */
+  size: 1 | 2 | 4
+  /** Proposé dans la disposition par défaut. */
+  byDefault?: boolean
+  order: number
+  component: ComponentType | LazyExoticComponent<ComponentType>
+}
+
 export interface FeatureDef {
   id: string
   routes?: FeatureRoute[]
   nav?: NavItem[]
   machineTabs?: MachineTab[]
   banners?: Banner[]
+  ticketPanels?: TicketPanel[]
+  widgets?: Widget[]
 }
 
 export function defineFeature(f: FeatureDef): FeatureDef {
@@ -107,3 +131,5 @@ export const allRoutes = features.flatMap((f) => f.routes ?? [])
 export const allNav = features.flatMap((f) => f.nav ?? []).sort((a, b) => (a.order ?? 50) - (b.order ?? 50))
 export const allMachineTabs = features.flatMap((f) => f.machineTabs ?? []).sort((a, b) => a.order - b.order)
 export const allBanners = features.flatMap((f) => f.banners ?? [])
+export const allTicketPanels = features.flatMap((f) => f.ticketPanels ?? []).sort((a, b) => a.order - b.order)
+export const allWidgets = features.flatMap((f) => f.widgets ?? []).sort((a, b) => a.order - b.order)

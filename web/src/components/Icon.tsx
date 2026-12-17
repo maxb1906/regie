@@ -52,6 +52,20 @@ const paths: Record<string, string> = {
   warning: 'M12 4l9 16H3zM12 10v4M12 17h0',
   portal: 'M4 4h16v16H4zM4 9h16M9 9v11',
   export: 'M12 15V3M7 8l5-5 5 5M4 14v6h16v-6',
+  // 1.5
+  book: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13v-4M8 7h7M8 11h5',
+  megaphone: 'M3 10v4h3l8 5V5L6 10zM17 9a3 3 0 0 1 0 6M6 14l1 6h3l-1-5',
+  report: 'M6 3h9l4 4v14H6zM14 3v5h5M9 17v-3M12 17v-6M15 17v-4',
+  pulse: 'M3 12h4l2-6 4 12 2-6h6',
+  api: 'M8 6l-5 6 5 6M16 6l5 6-5 6M10 15h0M14 9h0M12 12h0',
+  power: 'M12 3v8M7.5 6.5a7 7 0 1 0 9 0',
+  chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  kanban: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v7h-4z',
+  widgets: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7',
+  bug: 'M9 7a3 3 0 0 1 6 0M7 9h10v6a5 5 0 0 1-10 0zM12 9v11M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2',
+  diag: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9',
 }
 
 export type IconName = keyof typeof paths

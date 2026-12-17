@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { allTicketPanels } from '@/app/registry'
 import { api, upload } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { bytes, dateTime } from '@/lib/format'
@@ -82,6 +83,17 @@ function Conversation({ data, write, onChange }: { data: any; write: boolean; on
   const [pct, setPct] = useState<number | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const { run, busy } = useAction()
+  // Brouillon proposé par une autre fonctionnalité (assistant IA) : inséré, jamais envoyé seul.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ ticketId: string; text: string; internal?: boolean }>).detail
+      if (d?.ticketId !== t.id) return
+      setBody(d.text)
+      setInternal(!!d.internal)
+    }
+    window.addEventListener('regie:reply-draft', on)
+    return () => window.removeEventListener('regie:reply-draft', on)
+  }, [t.id])
   const send = () =>
     run(async () => {
       await api.post(`/api/tickets/${t.id}/comments`, { body, internal, status })
@@ -605,6 +617,11 @@ function Side({ data, write, onChange }: { data: any; write: boolean; onChange: 
           </ul>
         </Panel>
       )}
+      {allTicketPanels.filter((p) => !p.perm || can(p.perm)).map((p) => (
+        <Suspense key={p.id} fallback={null}>
+          <p.component ticket={t} reload={onChange} />
+        </Suspense>
+      ))}
       {can('tickets.write') && t.type === 'incident' && <IncidentToChange t={t} />}
     </div>
   )
