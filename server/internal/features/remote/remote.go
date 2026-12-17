@@ -53,18 +53,21 @@ func register(r chi.Router, d *deps.Deps) {
 	r.With(rbac.Require("settings.admin")).Put("/api/settings/remote", f.putSettings)
 }
 
-func (f *feature) settings(ctx context.Context) Settings {
+func (f *feature) settings(ctx context.Context) Settings { return LoadSettings(ctx, f.d) }
+
+// LoadSettings : réglages RustDesk effectifs (enregistrés, sinon déduits de la configuration).
+func LoadSettings(ctx context.Context, d *deps.Deps) Settings {
 	s := Settings{InstallerApp: map[string]string{}}
-	if found, _ := core.GetSetting(ctx, f.d.DB, "remote", &s); !found {
-		host := f.d.Cfg.RustDeskHost
+	if found, _ := core.GetSetting(ctx, d.DB, "remote", &s); !found {
+		host := d.Cfg.RustDeskHost
 		if host == "" {
-			if u, err := url.Parse(f.d.Cfg.AgentURL); err == nil {
+			if u, err := url.Parse(d.Cfg.AgentURL); err == nil {
 				host = u.Hostname()
 			}
 		}
 		s.IDServer, s.RelayServer = host, host
-		if f.d.Cfg.RustDeskKeyFile != "" {
-			if b, err := os.ReadFile(f.d.Cfg.RustDeskKeyFile); err == nil {
+		if d.Cfg.RustDeskKeyFile != "" {
+			if b, err := os.ReadFile(d.Cfg.RustDeskKeyFile); err == nil {
 				s.Key = strings.TrimSpace(string(b))
 				s.Enabled = true
 			}

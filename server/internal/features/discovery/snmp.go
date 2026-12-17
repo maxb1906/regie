@@ -216,3 +216,25 @@ func pduString(p gosnmp.SnmpPDU) string {
 		return fmt.Sprint(v)
 	}
 }
+
+// SysInfo : sysDescr et sysName d'un équipement (diagnostic 1.5).
+func SysInfo(ip string, c SNMPCred) (descr, name string, err error) {
+	g := newSNMP(ip, c)
+	if err := g.Connect(); err != nil {
+		return "", "", err
+	}
+	defer g.Conn.Close()
+	res, err := g.Get([]string{"1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.5.0"})
+	if err != nil {
+		return "", "", err
+	}
+	for _, v := range res.Variables {
+		switch strings.TrimPrefix(v.Name, ".") {
+		case "1.3.6.1.2.1.1.1.0":
+			descr = pduString(v)
+		case "1.3.6.1.2.1.1.5.0":
+			name = pduString(v)
+		}
+	}
+	return descr, name, nil
+}

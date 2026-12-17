@@ -2,7 +2,7 @@
 // séquestre des clés, sondes, API publique, assistant, alimentation…
 // À lancer contre une instance de test VIDE (schéma isolé) :
 //   REGIE_URL=http://localhost:8095 REGIE_ADMIN_PASSWORD=… node tests/e2e/v150.mjs [section…]
-// Sections : kb, ann, reports, vuln, keys, probes, api, ai, power, misc (toutes par défaut).
+// Sections : kb, ann, reports, vuln, keys, sup, api, ai, power, diag (toutes par défaut).
 // Crée un compte « lecteur150 » (lecture seule) et un contact « bob@example.test ».
 const BASE = process.env.REGIE_URL ?? 'http://localhost:8080'
 const PW = process.env.REGIE_ADMIN_PASSWORD ?? ''
@@ -841,6 +841,57 @@ if (want('power')) {
   r = await admin('GET', '/api/scripts')
   const names = JSON.stringify(r.data)
   ok(['Dell Command Update', 'HP Image Assistant', 'Lenovo System Update'].every((n) => names.includes(n)), '3 scripts modèles constructeurs', null)
+}
+
+// ---------------------------------------------------------------- Diagnostic
+if (want('diag')) {
+  const LX = '11111111-1111-1111-1111-111111111111'
+  const WIN = '22222222-2222-2222-2222-222222222222'
+  r = await reader('GET', '/api/diag')
+  ok(r.status === 403, 'diagnostic : lecteur refusé', r.status)
+  r = await admin('GET', '/api/diag')
+  ok(r.status === 200 && r.data.windows && 'smtp' in r.data && r.data.rustdesk.id_server, 'diagnostic : synthèse', r.data)
+
+  // E-mail de test vers un faux serveur SMTP.
+  const before = (await admin('GET', '/api/settings/smtp')).data
+  const smtp = await fakeSMTP()
+  await admin('PUT', '/api/settings/smtp', { host: '127.0.0.1', port: smtp.port, username: '', password: '', from: 'Régie <regie@test.local>', security: 'none' })
+  r = await admin('POST', '/api/diag/smtp', { to: 'pas-une-adresse' })
+  ok(r.status === 400, 'e-mail de test : adresse invalide refusée', r.data)
+  r = await admin('POST', '/api/diag/smtp', { to: 'tech@example.test' })
+  await sleep(300)
+  ok(r.status === 200 && r.data.ok && smtp.messages.some((m) => m.includes('tech@example.test')), 'e-mail de test remis', r.data)
+  smtp.close()
+  r = await admin('POST', '/api/diag/smtp', { to: 'tech@example.test' })
+  ok(r.status === 200 && r.data.ok === false && r.data.error, 'SMTP injoignable : erreur lisible', r.data)
+  await admin('PUT', '/api/settings/smtp', { ...before, password: '' })
+
+  // Ports RustDesk : 21115 et 21116 ouverts localement, 21117 fermé.
+  const net = await import('node:net')
+  const listen = (port) => new Promise((res) => { const s = net.createServer((c) => c.end()); s.once('error', () => res(null)); s.listen(port, '127.0.0.1', () => res(s)) })
+  const l1 = await listen(21115), l2 = await listen(21116)
+  const savedRemote = (await admin('GET', '/api/settings/remote')).data
+  await admin('PUT', '/api/settings/remote', { ...savedRemote, enabled: false, id_server: '127.0.0.1', relay_server: '127.0.0.1:21117' })
+  r = await admin('POST', '/api/diag/rustdesk', {})
+  const ports = r.data?.ports ?? []
+  if (l1 && l2) ok(ports.length === 3 && ports[0].ok && ports[1].ok && !ports[2].ok && ports[2].error, 'ports RustDesk : ouverts et fermé distingués', r.data)
+  else ok(ports.length === 3, 'ports RustDesk testés (ports locaux déjà pris)', r.data)
+  l1?.close()
+  l2?.close()
+  await sql(`DELETE FROM settings WHERE key = 'remote';`)
+
+  // SNMP : IP invalide, puis équipement muet.
+  r = await admin('POST', '/api/diag/snmp', { ip: 'routeur' })
+  ok(r.status === 400, 'SNMP : IP invalide refusée', r.data)
+  r = await admin('POST', '/api/diag/snmp', { ip: '127.0.0.1', community: 'public' })
+  ok(r.status === 200 && r.data.ok === false && r.data.error, 'SNMP sans réponse : échec lisible', r.data)
+
+  // Poste Windows.
+  r = await admin('POST', '/api/diag/windows', { machine_id: LX })
+  ok(r.status === 400, 'contrôle Windows refusé sur Linux', r.data)
+  r = await admin('POST', '/api/diag/windows', { machine_id: WIN })
+  ok(r.status === 200 && r.data.job_id, 'contrôle Windows envoyé', r.data)
+  if (r.data?.job_id) await admin('POST', `/api/jobs/${r.data.job_id}/cancel`)
 }
 
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est vert')
