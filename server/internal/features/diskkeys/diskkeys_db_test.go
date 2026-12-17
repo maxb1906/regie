@@ -18,7 +18,8 @@ import (
 )
 
 // Test avec une vraie base, dans un schéma jetable :
-//   REGIE_TEST_PG=postgres://regie:regie@localhost:5432/regie go test ./internal/features/diskkeys/
+//
+//	REGIE_TEST_PG=postgres://regie:regie@localhost:5432/regie go test ./internal/features/diskkeys/
 func testDeps(t *testing.T) *deps.Deps {
 	url := os.Getenv("REGIE_TEST_PG")
 	if url == "" {

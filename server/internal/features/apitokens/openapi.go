@@ -48,14 +48,14 @@ var (
 var detailed = map[string]op{
 	"GET /api/machines": {Summary: "Liste des machines du périmètre", Perm: "machines.read",
 		Query: []param{{"q", "recherche (nom, IP, utilisateur)"}, {"group_id", "groupe"}, {"online", "true / false"}, {"page", "page (1…)"}, {"per_page", "taille de page (≤ 500)"}}},
-	"GET /api/machines/{id}":           {Summary: "Fiche d'une machine (matériel, OS, état)", Perm: "machines.read"},
+	"GET /api/machines/{id}":                    {Summary: "Fiche d'une machine (matériel, OS, état)", Perm: "machines.read"},
 	"POST /api/machines/{id}/inventory/refresh": {Summary: "Demander un nouvel inventaire", Perm: "machines.write"},
-	"GET /api/jobs":                    {Summary: "Jobs récents", Perm: "jobs.read", Query: []param{{"machine_id", "machine"}, {"status", "pending, running, success, failed…"}}},
-	"GET /api/jobs/{id}":               {Summary: "Détail d'un job et résultat par machine", Perm: "jobs.read"},
-	"POST /api/jobs/{id}/cancel":       {Summary: "Annuler un job", Perm: "jobs.run"},
-	"GET /api/scripts":                 {Summary: "Bibliothèque de scripts", Perm: "scripts.read"},
+	"GET /api/jobs":                             {Summary: "Jobs récents", Perm: "jobs.read", Query: []param{{"machine_id", "machine"}, {"status", "pending, running, success, failed…"}}},
+	"GET /api/jobs/{id}":                        {Summary: "Détail d'un job et résultat par machine", Perm: "jobs.read"},
+	"POST /api/jobs/{id}/cancel":                {Summary: "Annuler un job", Perm: "jobs.run"},
+	"GET /api/scripts":                          {Summary: "Bibliothèque de scripts", Perm: "scripts.read"},
 	"POST /api/scripts/{id}/run": {Summary: "Lancer un script de la bibliothèque", Perm: "scripts.run",
-		Body: obj(map[string]any{"targets": targets, "params": map[string]any{"type": "object", "additionalProperties": str}, "context": str}, "targets"),
+		Body:    obj(map[string]any{"targets": targets, "params": map[string]any{"type": "object", "additionalProperties": str}, "context": str}, "targets"),
 		Example: `{"targets":{"machine_ids":["…"]},"params":{"Service":"Spooler"}}`},
 	"GET /api/tickets": {Summary: "Tickets", Perm: "tickets.read",
 		Query: []param{{"type", "incident, request, problem, change"}, {"status", "statut"}, {"q", "recherche"}, {"assignee", "me ou identifiant"}}},
@@ -73,7 +73,7 @@ var detailed = map[string]op{
 	"GET /api/cmdb/cis/{id}": {Summary: "Détail d'un CI (attributs, relations)", Perm: "cmdb.read"},
 	"POST /api/cmdb/cis": {Summary: "Créer un CI", Perm: "cmdb.write",
 		Body: obj(map[string]any{"class_id": str, "name": str, "status": str, "attrs": map[string]any{"type": "object"}}, "class_id", "name")},
-	"PUT /api/cmdb/cis/{id}": {Summary: "Modifier un CI", Perm: "cmdb.write"},
+	"PUT /api/cmdb/cis/{id}":    {Summary: "Modifier un CI", Perm: "cmdb.write"},
 	"GET /api/alerts":           {Summary: "Alertes", Perm: "alerts.read", Query: []param{{"state", "open ou resolved"}, {"machine_id", "machine"}}},
 	"POST /api/alerts/{id}/ack": {Summary: "Prendre une alerte en compte", Perm: "alerts.write"},
 	"GET /api/probes":           {Summary: "Sondes et leur dernier résultat", Perm: "monitoring.read"},
@@ -129,7 +129,6 @@ func (f *feature) openapi(w http.ResponseWriter, r *http.Request) {
 func isTokenForbidden(route string) bool {
 	return strings.HasPrefix(route, "/api/auth/") || strings.HasPrefix(route, "/api/portal/") || route == "/api/tokens" || strings.HasPrefix(route, "/api/tokens/")
 }
-
 
 func operation(method, route, path string) map[string]any {
 	seg := strings.Split(strings.TrimPrefix(path, "/api/"), "/")
