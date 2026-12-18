@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -64,6 +65,23 @@ func Require(perm string) func(http.Handler) http.Handler {
 				return
 			}
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireAny refuse la requête si aucune des permissions n'est accordée.
+func RequireAny(perms ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p := From(r.Context())
+			switch {
+			case p == nil:
+				core.Fail(w, r, core.ErrUnauthorized("Authentification requise"))
+			case !slices.ContainsFunc(perms, p.Can):
+				core.Fail(w, r, core.ErrForbidden("Permission manquante : "+strings.Join(perms, " ou ")))
+			default:
+				next.ServeHTTP(w, r)
+			}
 		})
 	}
 }
@@ -167,4 +185,5 @@ var AllPermissions = []string{
 	"cmdb.read", "cmdb.write", "tickets.read", "tickets.write", "tickets.assign",
 	"changes.approve", "topology.edit", "updatepolicy.read", "updatepolicy.manage",
 	"kb.read", "kb.write", "announcements.write", "reports.read", "reports.manage", "diskkeys.read", "power.use",
+	"tickets.config.workflows", "tickets.config.priorities", "tickets.config.queues", "tickets.config.forms", "tickets.config.publish",
 }

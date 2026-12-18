@@ -258,7 +258,14 @@ func identityFrom(r *lookupResult) (*auth.ExternalIdentity, error) {
 	}
 	win := r.Matched[0] // tri SQL : priorité la plus basse d'abord
 	id := &auth.ExternalIdentity{Username: r.Username, DisplayName: r.DisplayName, Email: r.Email, Role: win.Role, AllGroups: win.AllGroups}
+	for _, g := range r.MemberOf {
+		id.LDAPGroups = append(id.LDAPGroups, core.NormDN(g))
+	}
 	for _, m := range r.Matched {
+		// Un groupe imbriqué n'apparaît pas dans memberOf.
+		if dn := core.NormDN(m.GroupDN); !slices.Contains(id.LDAPGroups, dn) {
+			id.LDAPGroups = append(id.LDAPGroups, dn)
+		}
 		if m.Role != win.Role {
 			continue
 		}

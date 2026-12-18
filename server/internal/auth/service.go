@@ -34,6 +34,7 @@ type ExternalIdentity struct {
 	Role        string
 	AllGroups   bool
 	GroupIDs    []string
+	LDAPGroups  []string // groupes de l'annuaire, normalisés (1.6 : membres de file, approbateurs)
 }
 
 // Provider : fournisseur d'authentification externe (ex. LDAP).
@@ -204,6 +205,9 @@ func (s *Service) upsertExternal(ctx context.Context, source string, id *Externa
 			role = EXCLUDED.role, all_groups = EXCLUDED.all_groups, source = EXCLUDED.source
 		RETURNING id::text`, id.Username, id.DisplayName, id.Email, source, role, id.AllGroups).Scan(&uid)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE users SET ldap_groups = $2 WHERE id = $1`, uid, core.NonNil(id.LDAPGroups)); err != nil {
 		return nil, err
 	}
 	if _, err := s.db.Exec(ctx, `DELETE FROM user_groups WHERE user_id = $1`, uid); err != nil {

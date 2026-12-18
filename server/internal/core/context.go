@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -38,6 +39,11 @@ type Targets struct {
 	GroupIDs   []string `json:"group_ids,omitempty"`
 	SiteIDs    []string `json:"site_ids,omitempty"`
 	All        bool     `json:"all,omitempty"`
+}
+
+// NormDN normalise un nom distinctif LDAP pour la comparaison.
+func NormDN(s string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), ", ", ","))
 }
 
 // Empty indique l'absence de cible.
