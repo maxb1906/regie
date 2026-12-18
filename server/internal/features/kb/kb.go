@@ -58,7 +58,7 @@ type Article struct {
 const cols = `a.id, a.ref, a.kind, a.title, a.body, a.symptoms, a.cause, a.workaround, a.ke_status, a.category, a.tags,
 	a.public, a.status, a.source_ticket_id, coalesce(st.ref,''), a.views, a.helpful, a.unhelpful,
 	(SELECT count(*) FROM kb_ticket_links l WHERE l.article_id=a.id),
-	(SELECT count(*) FROM kb_ticket_links l JOIN tickets t ON t.id=l.ticket_id WHERE l.article_id=a.id AND t.status NOT IN ('resolved','closed','rejected','cancelled')),
+	(SELECT count(*) FROM kb_ticket_links l JOIN tickets t ON t.id=l.ticket_id WHERE l.article_id=a.id AND t.status_category NOT IN ('resolved','closed')),
 	a.created_by, a.updated_by, a.created_at, a.updated_at`
 
 const from = ` FROM kb_articles a LEFT JOIN tickets st ON st.id = a.source_ticket_id`
@@ -465,7 +465,7 @@ func articleFromTicket(t ticketSource) Input {
 
 func (f *feature) loadTicket(ctx context.Context, p *rbac.Principal, id string) (ticketSource, error) {
 	var t ticketSource
-	err := f.d.DB.QueryRow(ctx, `SELECT id, ref, title, description, resolution, category, type, status FROM tickets WHERE id::text = $1`, id).
+	err := f.d.DB.QueryRow(ctx, `SELECT id, ref, title, description, resolution, category, type, status_category FROM tickets WHERE id::text = $1`, id).
 		Scan(&t.ID, &t.Ref, &t.Title, &t.Description, &t.Resolution, &t.Category, &t.Type, &t.Status)
 	if core.IsNoRows(err) {
 		return t, core.ErrNotFound("Ticket introuvable")

@@ -251,7 +251,10 @@ func (c *Cond) Walk(fn func(*Cond)) {
 }
 
 // Check valide la structure : profondeur, champs et comparaisons connus.
-func (c *Cond) Check(cfg *Config, depth int) error {
+func (c *Cond) Check(cfg *Config, depth int) error { return c.CheckFields(cfg.KnownFact, depth) }
+
+// CheckFields : même contrôle, sur une autre liste de champs (formulaires du catalogue).
+func (c *Cond) CheckFields(known func(string) bool, depth int) error {
 	if c.Empty() {
 		return nil
 	}
@@ -259,7 +262,7 @@ func (c *Cond) Check(cfg *Config, depth int) error {
 		return fmt.Errorf("conditions trop imbriquées (6 niveaux au plus)")
 	}
 	if c.Field != "" {
-		if !cfg.KnownFact(c.Field) {
+		if !known(c.Field) {
 			return fmt.Errorf("champ inconnu dans une condition : « %s »", c.Field)
 		}
 		if !slices.Contains(Ops, c.Op) {
@@ -267,14 +270,14 @@ func (c *Cond) Check(cfg *Config, depth int) error {
 		}
 	}
 	for i := range c.All {
-		if err := c.All[i].Check(cfg, depth+1); err != nil {
+		if err := c.All[i].CheckFields(known, depth+1); err != nil {
 			return err
 		}
 	}
 	for i := range c.Any {
-		if err := c.Any[i].Check(cfg, depth+1); err != nil {
+		if err := c.Any[i].CheckFields(known, depth+1); err != nil {
 			return err
 		}
 	}
-	return c.Not.Check(cfg, depth+1)
+	return c.Not.CheckFields(known, depth+1)
 }

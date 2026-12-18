@@ -45,7 +45,7 @@ type Contact struct {
 const contactCols = `ct.id::text, ct.name, ct.email, ct.phone, ct.department, ct.job_title, ct.username, ct.site_id::text, s.name, ct.notes, ct.active,
 	ct.portal_enabled, ct.password_hash IS NOT NULL, ct.totp_enabled, ct.last_login, ct.anonymized_at IS NOT NULL,
 	(SELECT count(*) FROM cis WHERE owner_contact_id=ct.id AND status<>'retired'),
-	(SELECT count(*) FROM tickets WHERE requester_contact_id=ct.id AND status NOT IN ('resolved','closed','rejected','cancelled')),
+	(SELECT count(*) FROM tickets WHERE requester_contact_id=ct.id AND status_category NOT IN ('resolved','closed')),
 	ct.created_at`
 
 func scanContact(row pgx.Row) (Contact, error) {

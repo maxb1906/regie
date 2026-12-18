@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/core"
 	"github.com/maxb1906/regie/server/internal/features/cmdb"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 )
 
 var normMAC = cmdb.NormMAC
@@ -154,10 +155,13 @@ func (f *feature) saveView(w http.ResponseWriter, r *http.Request) {
 	core.OK(w, map[string]any{"ok": true})
 }
 
+// incidentTypes : types de tickets qui signalent une panne (créés par la supervision ou le portail).
+func (f *feature) incidentTypes() []string { return tc.Of(f.d).Current().IncidentTypes() }
+
 const nodeSQL = `SELECT c.id::text, c.name, c.class_id, cl.label, cl.family, coalesce(c.attrs->>'device_type',''), c.ip, c.status, c.criticality,
 	c.machine_id::text, m.online,
 	(SELECT count(*) FROM alerts al WHERE al.machine_id=c.machine_id AND al.state='open'),
-	(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.type='incident' AND t.status NOT IN ('resolved','closed','rejected')),
+	(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.type = ANY($2::text[]) AND t.status_category NOT IN ('resolved','closed')),
 	(SELECT count(*) FROM patches_missing pm WHERE pm.machine_id=c.machine_id),
 	d.ci_id IS NOT NULL, coalesce(d.last_error,'')
 	FROM cis c JOIN cmdb_classes cl ON cl.id=c.class_id LEFT JOIN machines m ON m.id=c.machine_id LEFT JOIN topo_devices d ON d.ci_id=c.id`
@@ -169,9 +173,9 @@ func (f *feature) nodes(ctx context.Context, ids []string, site string) (map[str
 		return out, nil
 	}
 	q := nodeSQL + ` WHERE c.id::text = ANY($1)`
-	args := []any{ids}
+	args := []any{ids, f.incidentTypes()}
 	if site != "" {
-		q += ` AND c.site_id::text=$2`
+		q += ` AND c.site_id::text=$3`
 		args = append(args, site)
 	}
 	rows, err := f.d.DB.Query(ctx, q, args...)

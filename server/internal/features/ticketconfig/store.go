@@ -253,6 +253,20 @@ func (s *Service) Check(ctx context.Context, items []PublishItem, p *rbac.Princi
 	return issues, nil
 }
 
+// CheckApproval contrôle les étapes d'approbation d'un élément du catalogue.
+func (s *Service) CheckApproval(ctx context.Context, a *Approval) error {
+	refs, err := s.refs(ctx)
+	if err != nil {
+		return err
+	}
+	k := &checker{c: s.Current(), refs: refs}
+	k.approval("", a, nil)
+	if len(k.out) > 0 {
+		return core.ErrBadRequest(k.out[0].Message)
+	}
+	return nil
+}
+
 // Publish met en service un ensemble de documents : tout passe, ou rien.
 func (s *Service) Publish(ctx context.Context, items []PublishItem, p *rbac.Principal, comment string) error {
 	issues, err := s.Check(ctx, items, p)

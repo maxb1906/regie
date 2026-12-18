@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -240,6 +241,17 @@ func (c *Config) PlannedTypes() []string {
 	for _, t := range c.Types.Types {
 		if t.Planned {
 			out = append(out, t.Key)
+		}
+	}
+	return out
+}
+
+// IncidentTypes : types qui signalent une panne (créés par la supervision, une vague en échec ou le portail).
+func (c *Config) IncidentTypes() []string {
+	out := []string{}
+	for _, k := range []string{c.Types.Integrations.Alert, c.Types.Integrations.Failure, c.Types.Integrations.Portal} {
+		if k != "" && !slices.Contains(out, k) {
+			out = append(out, k)
 		}
 	}
 	return out

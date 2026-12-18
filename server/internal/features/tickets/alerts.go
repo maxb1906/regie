@@ -8,6 +8,7 @@ import (
 	"github.com/maxb1906/regie/server/internal/core"
 	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	"github.com/maxb1906/regie/server/internal/features/monitoring"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 )
 
 // onAlert : alertes de supervision → incidents (option par règle).
@@ -19,10 +20,10 @@ func (f *feature) onAlert(ctx context.Context, ev monitoring.AlertEvent) {
 		return
 	}
 	ctx = core.WithActor(context.WithoutCancel(ctx), core.Actor{Username: "supervision"})
-	var id, status string
+	var id string
 	// Alerte de sonde (1.5) : alert_rule_id = sonde, machine facultative.
-	err := f.d.DB.QueryRow(ctx, `SELECT id::text, status FROM tickets WHERE alert_rule_id::text=$1 AND coalesce(alert_machine_id::text,'')=$2
-		AND status NOT IN ('resolved','closed') ORDER BY created_at DESC LIMIT 1`, ev.Rule.ID, ev.MachineID).Scan(&id, &status)
+	err := f.d.DB.QueryRow(ctx, `SELECT t.id::text FROM tickets t WHERE t.alert_rule_id::text=$1 AND coalesce(alert_machine_id::text,'')=$2
+		AND `+openSQL+` ORDER BY t.created_at DESC LIMIT 1`, ev.Rule.ID, ev.MachineID).Scan(&id)
 	found := err == nil
 	switch ev.State {
 	case "open":
@@ -34,7 +35,7 @@ func (f *feature) onAlert(ctx context.Context, ev monitoring.AlertEvent) {
 		if ev.ProbeID != "" {
 			title = fmt.Sprintf("[Supervision] Sonde %s — %s", ev.Rule.Name, ev.Hostname)
 		}
-		in := CreateInput{Type: "incident", Title: title,
+		in := CreateInput{Type: f.cfg().Types.Integrations.Alert, Title: title,
 			Description: ev.Message, Priority: ev.Rule.IncidentPriority, Source: "alert", Category: "Supervision",
 			AlertRuleID: ev.Rule.ID, AlertMachineID: ev.MachineID, MachineIDs: []string{ev.MachineID}}
 		if in.Priority >= 1 && in.Priority <= 2 {
@@ -56,11 +57,13 @@ func (f *feature) onAlert(ctx context.Context, ev monitoring.AlertEvent) {
 			if err != nil {
 				return
 			}
-			st, res := "resolved", "Résolu automatiquement : retour à la normale constaté par la supervision."
-			if t.Status == "pending_approval" {
+			res := "Résolu automatiquement : retour à la normale constaté par la supervision."
+			if t.ApprovalState == "pending" {
 				return
 			}
-			_ = f.svc.Update(ctx, t, UpdateInput{Status: &st, Resolution: &res})
+			if err := f.svc.MoveTo(ctx, t, tc.CatResolved, UpdateInput{Resolution: &res}); err != nil {
+				f.d.Log.Warn("incident de supervision non résolu", "ticket", t.Ref, "err", err)
+			}
 		}
 	}
 }
@@ -76,8 +79,8 @@ func (f *feature) onAlertNote(ctx context.Context, event string, payload any) {
 	ctx = core.WithActor(ctx, core.Actor{Username: "supervision"})
 	for attempt := 0; attempt < 4; attempt++ {
 		var id string
-		err := f.d.DB.QueryRow(ctx, `SELECT id::text FROM tickets WHERE alert_rule_id::text=$1 AND coalesce(alert_machine_id::text,'')=$2
-			AND status NOT IN ('resolved','closed') ORDER BY created_at DESC LIMIT 1`, n.RuleID, n.MachineID).Scan(&id)
+		err := f.d.DB.QueryRow(ctx, `SELECT t.id::text FROM tickets t WHERE t.alert_rule_id::text=$1 AND coalesce(alert_machine_id::text,'')=$2
+			AND `+openSQL+` ORDER BY t.created_at DESC LIMIT 1`, n.RuleID, n.MachineID).Scan(&id)
 		if err == nil {
 			_ = addComment(ctx, f.d.DB, id, "system", n.Body, "", n.Data)
 			return

@@ -424,7 +424,7 @@ func (in *probeInput) Validate() error {
 	if !slices.Contains([]string{"info", "warning", "critical"}, in.Severity) {
 		in.Severity = "warning"
 	}
-	if in.IncidentPriority < 1 || in.IncidentPriority > 4 {
+	if in.IncidentPriority < 1 || in.IncidentPriority > 20 {
 		in.IncidentPriority = 3
 	}
 	if in.MachineID != nil && *in.MachineID == "" {

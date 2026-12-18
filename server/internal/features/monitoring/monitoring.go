@@ -621,7 +621,7 @@ func (f *feature) saveRule(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, core.ErrBadRequest("Paramètre obligatoire pour ce type de règle"))
 		return
 	}
-	if in.IncidentPriority < 1 || in.IncidentPriority > 4 {
+	if in.IncidentPriority < 1 || in.IncidentPriority > 20 {
 		in.IncidentPriority = 3
 	}
 	if in.Targets.Empty() {

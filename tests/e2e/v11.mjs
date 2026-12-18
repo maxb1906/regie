@@ -210,7 +210,7 @@ ok(r.status === 200, 'connexion lecteur', r.data)
 const denied = [
   ['POST', '/api/cmdb/cis', { class_id: 'server', name: 'X' }],
   ['POST', '/api/tickets', { type: 'incident', title: 'x' }],
-  ['PUT', '/api/tickets/settings', {}],
+  ['POST', '/api/ticket-config/publish', {}],
   ['POST', `/api/changes/${chg.id}/decision`, { decision: 'approved' }],
   ['PUT', '/api/topology/views/physical', { positions: {} }],
   ['POST', '/api/updatepolicy/rings', { name: 'x' }],

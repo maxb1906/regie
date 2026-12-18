@@ -1,6 +1,7 @@
 package portal
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/auth"
 	"github.com/maxb1906/regie/server/internal/core"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 	"github.com/maxb1906/regie/server/internal/features/tickets"
 )
 
@@ -28,7 +30,7 @@ func dummyVerify(pw string) {
 func publicTicket(t tickets.Ticket) map[string]any {
 	return map[string]any{
 		"id": t.ID, "ref": t.Ref, "type": t.Type, "title": t.Title, "description": t.Description, "status": t.Status,
-		"status_label": tickets.StatusLabel(t.Status), "priority": t.Priority, "category": t.Category, "assignee_name": t.AssigneeName,
+		"status_label": t.StatusPublic, "status_category": t.StatusCategory, "status_color": t.StatusColor, "type_label": t.TypeLabel, "priority": t.Priority, "priority_label": t.PriorityLabel, "category": t.Category, "assignee_name": t.AssigneeName,
 		"catalog_item_name": t.CatalogItemName, "approval_state": t.ApprovalState, "resolution": t.Resolution,
 		"created_at": t.CreatedAt, "updated_at": t.UpdatedAt, "resolved_at": t.ResolvedAt, "closed_at": t.ClosedAt,
 	}
@@ -61,11 +63,14 @@ func (f *feature) listTickets(w http.ResponseWriter, r *http.Request) {
 
 func (f *feature) createTicket(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		CIID        string `json:"ci_id"`
-		Impact      int    `json:"impact"`
-		Urgency     int    `json:"urgency"`
+		Type        string         `json:"type"`
+		Title       string         `json:"title"`
+		Description string         `json:"description"`
+		CIID        string         `json:"ci_id"`
+		Impact      int            `json:"impact"`
+		Urgency     int            `json:"urgency"`
+		Category    string         `json:"category"`
+		Custom      map[string]any `json:"custom"`
 	}
 	if err := core.Decode(r, &in); err != nil {
 		core.Fail(w, r, err)
@@ -88,13 +93,31 @@ func (f *feature) createTicket(w http.ResponseWriter, r *http.Request) {
 			in.Title = string(rs[:120]) + "…"
 		}
 	}
-	if in.Impact < 1 || in.Impact > 3 {
-		in.Impact = 3
+	c := tc.Of(f.d).Current()
+	// Sans précision, le problème ne touche que son auteur : dernier niveau d'impact.
+	if !tc.HasLevel(c.Priorities.Impacts, in.Impact) {
+		for _, l := range c.Priorities.Impacts {
+			if !l.Archived {
+				in.Impact = l.Value
+			}
+		}
 	}
-	if in.Urgency < 1 || in.Urgency > 3 {
-		in.Urgency = 2
+	if !tc.HasLevel(c.Priorities.Urgencies, in.Urgency) {
+		in.Urgency = c.Priorities.DefaultUrgency
 	}
-	ci := tickets.CreateInput{Type: "incident", Title: in.Title, Description: in.Description, Impact: in.Impact, Urgency: in.Urgency,
+	if in.Type == "" {
+		in.Type = c.Types.Integrations.Portal
+	} else if t := c.Type(in.Type); t == nil || !t.Active || !t.Portal || t.Planned {
+		core.Fail(w, r, core.ErrBadRequest("Type de ticket non proposé"))
+		return
+	}
+	if in.Category != "" {
+		if k := c.Category(in.Category); k == nil || k.Archived || !k.Portal {
+			core.Fail(w, r, core.ErrBadRequest("Catégorie non proposée"))
+			return
+		}
+	}
+	ci := tickets.CreateInput{Type: in.Type, Category: in.Category, Custom: in.Custom, Title: in.Title, Description: in.Description, Impact: in.Impact, Urgency: in.Urgency,
 		RequesterContactID: &sess.ContactID, RequesterName: sess.Name, Source: "portal", AuthorContact: sess.ContactID}
 	if in.CIID != "" {
 		if !f.ownsCI(r, sess.ContactID, in.CIID) {
@@ -137,7 +160,8 @@ func (f *feature) getTicket(w http.ResponseWriter, r *http.Request) {
 	for _, c := range s.Comments(ctx, t.ID, false) {
 		comments = append(comments, map[string]any{"id": c.ID, "kind": c.Kind, "body": c.Body, "author": c.AuthorName, "staff": c.FromUser, "ts": c.TS})
 	}
-	out := map[string]any{"ticket": publicTicket(t), "comments": comments, "attachments": s.Attachments(ctx, t.ID, false), "cis": cis}
+	out := map[string]any{"ticket": publicTicket(t), "comments": comments, "attachments": s.Attachments(ctx, t.ID, false), "cis": cis,
+		"transitions": s.RequesterChoices(ctx, t), "fields": f.publicFields(ctx, t)}
 	if t.FormData != nil && t.CatalogItemID != nil {
 		out["form"] = t.Description
 	}
@@ -188,6 +212,31 @@ func (f *feature) closeTicket(w http.ResponseWriter, r *http.Request) {
 	core.OK(w, map[string]any{"ok": true})
 }
 
+// moveTicket : action ouverte au demandeur par le workflow.
+func (f *feature) moveTicket(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Transition string `json:"transition"`
+	}
+	if err := core.Decode(r, &in); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	s := f.svc(w, r)
+	if s == nil {
+		return
+	}
+	ctx := r.Context()
+	t, err := s.RequesterTicket(ctx, from(ctx).ContactID, chi.URLParam(r, "id"))
+	if err == nil {
+		err = s.RequesterMove(ctx, t, in.Transition)
+	}
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	core.OK(w, map[string]any{"ok": true})
+}
+
 func (f *feature) upload(w http.ResponseWriter, r *http.Request) {
 	s := f.svc(w, r)
 	if s == nil {
@@ -200,7 +249,7 @@ func (f *feature) upload(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
-	if !tickets.IsOpen(t.Status) {
+	if !t.Open() {
 		core.Fail(w, r, core.ErrConflict("Ce ticket est clos"))
 		return
 	}
@@ -224,6 +273,43 @@ func (f *feature) download(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ServeAttachment(w, r, t.ID, chi.URLParam(r, "aid"), false)
+}
+
+// ticketForm : ce que le portail propose pour signaler un problème.
+func (f *feature) ticketForm(w http.ResponseWriter, _ *http.Request) {
+	core.OK(w, tc.Of(f.d).Current().PortalForm())
+}
+
+// publicFields : champs personnalisés visibles du demandeur, mis en forme.
+func (f *feature) publicFields(ctx context.Context, t tickets.Ticket) []map[string]string {
+	out := []map[string]string{}
+	c := tc.Of(f.d).Current()
+	for i := range c.Fields.Fields {
+		fl := &c.Fields.Fields[i]
+		v := t.Custom[fl.Key]
+		if fl.Portal == "" || !tc.IsSet(v) || !fl.Applies(c, t.Type, t.CategoryKey) {
+			continue
+		}
+		txt := tc.Str(v)
+		switch fl.Type {
+		case "bool":
+			txt = "Non"
+			if v == true {
+				txt = "Oui"
+			}
+		case "multiselect":
+			txt = strings.Join(tc.List(v), ", ")
+		case "ci", "contact", "user":
+			q := map[string]string{"ci": "SELECT name FROM cis", "contact": "SELECT name FROM contacts", "user": "SELECT coalesce(nullif(display_name,''), username) FROM users"}[fl.Type]
+			if f.d.DB.QueryRow(ctx, q+` WHERE id::text=$1`, txt).Scan(&txt) != nil {
+				continue
+			}
+		case "file":
+			continue // la pièce figure déjà dans la liste des pièces jointes
+		}
+		out = append(out, map[string]string{"label": fl.Label, "value": txt})
+	}
+	return out
 }
 
 func (f *feature) catalog(w http.ResponseWriter, r *http.Request) {

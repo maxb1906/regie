@@ -221,7 +221,7 @@ const ciCols = `c.id::text, c.number, c.class_id, k.label, k.family, c.name, c.s
 	c.owner_contact_id::text, ct.name, c.suggested_user, c.criticality, c.manufacturer, c.model, c.serial, c.asset_tag, c.ip, c.macs,
 	c.machine_id::text, c.device_id::text, c.machine_key, c.rack_u, c.rack_height, c.attrs, c.sources, c.description, c.last_auto_at,
 	c.created_at, c.updated_at, m.online, m.group_id::text,
-	(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.status NOT IN ('resolved','closed','rejected','cancelled'))`
+	(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.status_category NOT IN ('resolved','closed'))`
 
 const ciFrom = ` FROM cis c JOIN cmdb_classes k ON k.id=c.class_id LEFT JOIN sites s ON s.id=c.site_id
 	LEFT JOIN contacts ct ON ct.id=c.owner_contact_id LEFT JOIN machines m ON m.id=c.machine_id`

@@ -88,6 +88,8 @@ func registerPublic(r chi.Router, d *deps.Deps) {
 		r.Get("/api/portal/tickets/{id}", f.getTicket)
 		r.Post("/api/portal/tickets/{id}/comments", f.reply)
 		r.Post("/api/portal/tickets/{id}/close", f.closeTicket)
+		r.Post("/api/portal/tickets/{id}/transition", f.moveTicket)
+		r.Get("/api/portal/ticket-form", f.ticketForm)
 		r.Post("/api/portal/tickets/{id}/attachments", f.upload)
 		r.Get("/api/portal/tickets/{id}/attachments/{aid}", f.download)
 		r.Get("/api/portal/catalog", f.catalog)

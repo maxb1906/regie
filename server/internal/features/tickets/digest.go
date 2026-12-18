@@ -30,8 +30,8 @@ func (s *Service) Digest(ctx context.Context, p *rbac.Principal, id string) (Dig
 		return Digest{}, err
 	}
 	return Digest{
-		ID: t.ID, Ref: t.Ref, Type: t.Type, Title: t.Title, Description: t.Description,
-		Category: t.Category, Status: t.Status, Requester: t.RequesterName, Resolution: t.Resolution,
+		ID: t.ID, Ref: t.Ref, Type: t.TypeLabel, Title: t.Title, Description: t.Description,
+		Category: t.Category, Status: t.StatusLabel, Requester: t.RequesterName, Resolution: t.Resolution,
 		Comments:   s.f.comments(ctx, t.ID, true),
 		Categories: s.f.settings(ctx).Categories,
 	}, nil

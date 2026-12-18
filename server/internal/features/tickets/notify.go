@@ -3,18 +3,24 @@ package tickets
 import (
 	"context"
 	"fmt"
+	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/maxb1906/regie/server/internal/features/monitoring"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 )
 
-// Notifications sortantes par e-mail (serveur SMTP des alertes, L13).
+// Notifications sortantes par e-mail (serveur SMTP des alertes, L13). Les textes
+// viennent des modèles de la configuration (1.6).
 
-func (f *feature) mail(ctx context.Context, to []string, title, body, url string) {
+func (f *feature) mail(ctx context.Context, from string, to []string, title, body, url string) {
 	clean := []string{}
 	for _, t := range to {
-		if t = strings.TrimSpace(t); t != "" && !containsFold(clean, t) {
+		if t = strings.TrimSpace(t); t != "" && !slices.ContainsFunc(clean, func(x string) bool { return strings.EqualFold(x, t) }) {
 			clean = append(clean, t)
 		}
 	}
@@ -25,20 +31,16 @@ func (f *feature) mail(ctx context.Context, to []string, title, body, url string
 	if !ok {
 		return
 	}
-	err := n.Send(ctx, "email", monitoring.ChannelConfig{Recipients: clean}, monitoring.Notification{
+	if a, err := mail.ParseAddress(from); err == nil {
+		from = a.Address
+	} else {
+		from = ""
+	}
+	err := n.Send(ctx, "email", monitoring.ChannelConfig{Recipients: clean, From: from}, monitoring.Notification{
 		Title: title, Message: body, Severity: "info", State: "open", URL: url, Time: time.Now()})
 	if err != nil {
 		f.d.Log.Debug("notification de ticket non envoyée", "err", err)
 	}
-}
-
-func containsFold(list []string, s string) bool {
-	for _, x := range list {
-		if strings.EqualFold(x, s) {
-			return true
-		}
-	}
-	return false
 }
 
 func (f *feature) consoleURL(id string) string {
@@ -49,20 +51,18 @@ func (f *feature) portalURL(id string) string {
 	return strings.TrimRight(f.d.Cfg.PublicURL, "/") + "/portal/tickets/" + id
 }
 
-func (f *feature) userEmails(ctx context.Context, ids ...string) []string {
-	out := []string{}
-	rows, err := f.d.DB.Query(ctx, `SELECT email FROM users WHERE id::text = ANY($1) AND email <> '' AND NOT disabled`, ids)
+// emails : adresses des comptes actifs rendus par une requête.
+func (f *feature) emails(ctx context.Context, where string, args ...any) []string {
+	rows, err := f.d.DB.Query(ctx, `SELECT u.email FROM users u WHERE u.email<>'' AND NOT u.disabled AND `+where, args...)
 	if err != nil {
-		return out
+		return nil
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var e string
-		if rows.Scan(&e) == nil {
-			out = append(out, e)
-		}
-	}
+	out, _ := pgx.CollectRows(rows, pgx.RowTo[string])
 	return out
+}
+
+func (f *feature) userEmails(ctx context.Context, ids ...string) []string {
+	return f.emails(ctx, `u.id::text = ANY($1)`, ids)
 }
 
 func (f *feature) requesterEmail(ctx context.Context, t Ticket) string {
@@ -77,104 +77,101 @@ func (f *feature) requesterEmail(ctx context.Context, t Ticket) string {
 	return *t.RequesterEmail
 }
 
-func (f *feature) notifyCreated(ctx context.Context, t Ticket) {
-	if t.Type != "change" {
-		if e := f.requesterEmail(ctx, t); e != "" && t.Source != "alert" {
-			f.mail(ctx, []string{e}, fmt.Sprintf("[%s] Votre %s est enregistré(e) : %s", t.Ref, strings.ToLower(typeLabel[t.Type]), t.Title),
-				fmt.Sprintf("Bonjour,\n\nNous avons bien reçu votre %s « %s ». Référence : %s.\nVous pouvez suivre son avancement et y répondre depuis le portail.",
-					strings.ToLower(typeLabel[t.Type]), t.Title, t.Ref), f.portalURL(t.ID))
+// recipients résout les destinataires symboliques, demandeur à part : il ne voit
+// ni le lien de la console, ni les autres adresses.
+func (f *feature) recipients(ctx context.Context, t Ticket, to []string) (requester string, staff []string) {
+	queueMail := func() string {
+		if q := f.cfg().Queue(ptr(t.QueueKey)); q != nil {
+			return q.Email
 		}
+		return ""
 	}
-	// File : adresse de la file et techniciens membres.
-	if t.QueueID != nil {
-		var qmail string
-		_ = f.d.DB.QueryRow(ctx, `SELECT email FROM ticket_queues WHERE id::text=$1`, *t.QueueID).Scan(&qmail)
-		to := []string{qmail}
-		if t.AssigneeID != nil {
-			to = append(to, f.userEmails(ctx, *t.AssigneeID)...)
-		}
-		f.mail(ctx, to, fmt.Sprintf("[%s] Nouveau ticket P%d : %s", t.Ref, t.Priority, t.Title),
-			fmt.Sprintf("%s créé par %s.\nDemandeur : %s\nPriorité : P%d\n\n%s", typeLabel[t.Type], t.CreatedByName, t.RequesterName, t.Priority, t.Description),
-			f.consoleURL(t.ID))
+	queue := func() []string {
+		return append(f.emails(ctx, `u.id IN (SELECT user_id FROM ticket_queue_people WHERE queue_id::text=$1)`, ptr(t.QueueID)), queueMail())
 	}
-}
-
-func (f *feature) notifyAssigned(ctx context.Context, id string) {
-	t, err := f.load(ctx, nil, id)
-	if err != nil || t.AssigneeID == nil {
-		return
-	}
-	f.mail(ctx, f.userEmails(ctx, *t.AssigneeID), fmt.Sprintf("[%s] Ticket assigné : %s", t.Ref, t.Title),
-		fmt.Sprintf("Le ticket %s (P%d) vous est assigné.\nDemandeur : %s\n\n%s", t.Ref, t.Priority, t.RequesterName, t.Description), f.consoleURL(t.ID))
-}
-
-// notifyRequester : réponse publique, résolution ou refus.
-func (f *feature) notifyRequester(ctx context.Context, id, reason string) {
-	t, err := f.load(ctx, nil, id)
-	if err != nil || t.Type == "change" {
-		return
-	}
-	e := f.requesterEmail(ctx, t)
-	if e == "" {
-		return
-	}
-	var subject, body string
-	switch {
-	case reason == "reply":
-		var last string
-		_ = f.d.DB.QueryRow(ctx, `SELECT body FROM ticket_comments WHERE ticket_id=$1 AND kind='public' AND author_user_id IS NOT NULL ORDER BY ts DESC LIMIT 1`, t.ID).Scan(&last)
-		subject = fmt.Sprintf("[%s] Nouvelle réponse : %s", t.Ref, t.Title)
-		body = "Bonjour,\n\nUn technicien a répondu à votre ticket :\n\n" + last
-	case t.Status == "resolved":
-		subject = fmt.Sprintf("[%s] Ticket résolu : %s", t.Ref, t.Title)
-		body = "Bonjour,\n\nVotre ticket est résolu.\n\nRésolution : " + t.Resolution +
-			"\n\nSi le problème persiste, répondez depuis le portail : le ticket sera rouvert."
-	case t.Status == "rejected":
-		subject = fmt.Sprintf("[%s] Demande refusée : %s", t.Ref, t.Title)
-		body = "Bonjour,\n\nVotre demande n'a pas été approuvée."
-	default:
-		return
-	}
-	f.mail(ctx, []string{e}, subject, body, f.portalURL(t.ID))
-}
-
-func (f *feature) notifySLA(ctx context.Context, id, msg string) {
-	t, err := f.load(ctx, nil, id)
-	if err != nil {
-		return
-	}
-	to := []string{}
-	if t.AssigneeID != nil {
-		to = f.userEmails(ctx, *t.AssigneeID)
-	} else if t.QueueID != nil {
-		var ids []string
-		if rows, err := f.d.DB.Query(ctx, `SELECT user_id::text FROM ticket_queue_members WHERE queue_id::text=$1`, *t.QueueID); err == nil {
-			for rows.Next() {
-				var u string
-				if rows.Scan(&u) == nil {
-					ids = append(ids, u)
-				}
+	for _, x := range to {
+		switch x {
+		case "requester":
+			requester = f.requesterEmail(ctx, t)
+		case "assignee":
+			staff = append(staff, f.userEmails(ctx, ptr(t.AssigneeID))...)
+		case "queue":
+			staff = append(staff, queue()...)
+		case "queue_email":
+			staff = append(staff, queueMail())
+		case "assignee_or_queue":
+			if t.AssigneeID != nil {
+				staff = append(staff, f.userEmails(ctx, *t.AssigneeID)...)
+			} else {
+				staff = append(staff, queue()...)
 			}
-			rows.Close()
+		case "lead":
+			if q := f.cfg().Queue(ptr(t.QueueKey)); q != nil && q.Lead != "" {
+				staff = append(staff, f.emails(ctx, `u.username=$1`, q.Lead)...)
+			}
+		case "approvers":
+			staff = append(staff, f.emails(ctx, `u.id IN (SELECT a.approver_id FROM ticket_approvals a JOIN ticket_approval_requests r ON r.id=a.request_id
+				WHERE a.ticket_id::text=$1 AND r.state='pending' AND a.step=r.step AND a.decision='pending')`, t.ID)...)
+		default:
+			if a, err := mail.ParseAddress(x); err == nil {
+				staff = append(staff, a.Address)
+			}
 		}
-		to = f.userEmails(ctx, ids...)
-		var qmail string
-		_ = f.d.DB.QueryRow(ctx, `SELECT email FROM ticket_queues WHERE id::text=$1`, *t.QueueID).Scan(&qmail)
-		to = append(to, qmail)
 	}
-	f.mail(ctx, to, fmt.Sprintf("[%s] SLA : %s", t.Ref, msg), fmt.Sprintf("%s — %s (P%d)", msg, t.Title, t.Priority), f.consoleURL(t.ID))
+	return requester, staff
 }
 
-func (f *feature) notifyApprovers(ctx context.Context, id string, userIDs []string, what string) {
-	t, err := f.load(ctx, nil, id)
-	if err != nil {
+// vars : variables des modèles.
+func (f *feature) vars(t Ticket, message string) map[string]string {
+	v := map[string]string{"ticket.ref": t.Ref, "ticket.title": t.Title, "ticket.description": t.Description, "ticket.type": t.TypeLabel,
+		"ticket.type_min": strings.ToLower(t.TypeLabel), "ticket.status": t.StatusPublic, "ticket.priority": t.PriorityShort, "ticket.priority_label": t.PriorityLabel,
+		"ticket.category": t.Category, "ticket.queue": ptr(t.QueueName), "ticket.assignee": ptr(t.AssigneeName), "ticket.requester": firstNonEmpty(t.RequesterName, t.CreatedByName),
+		"ticket.creator": t.CreatedByName, "ticket.resolution": t.Resolution, "ticket.url": f.consoleURL(t.ID), "ticket.portal_url": f.portalURL(t.ID), "message": message}
+	if t.Planned {
+		v["ticket.window"] = fmt.Sprintf("Fenêtre : %s\nRisque : %s", fmtWindow(t.PlannedStart, t.PlannedEnd), map[string]string{"low": "faible", "medium": "moyen", "high": "élevé"}[t.Risk])
+	}
+	for k, x := range t.Custom {
+		v["cf."+k] = strings.Join(tc.List(x), ", ")
+	}
+	return v
+}
+
+// notify envoie un modèle de message aux destinataires.
+func (f *feature) notify(ctx context.Context, t Ticket, template string, to []string, message string) {
+	tpl := f.cfg().Template(template)
+	if tpl == nil || tpl.Off {
 		return
 	}
-	body := fmt.Sprintf("%s attend votre décision : %s\nDemandeur : %s\n\n%s", t.Ref, t.Title, firstNonEmpty(t.RequesterName, t.CreatedByName), t.Description)
-	if t.Type == "change" {
-		body += fmt.Sprintf("\n\nFenêtre : %s\nRisque : %s", fmtWindow(t.PlannedStart, t.PlannedEnd), t.Risk)
+	v := f.vars(t, message)
+	f.send(ctx, t, tc.Render(tpl.Subject, v), tc.Render(tpl.Body, v), to)
+}
+
+func (f *feature) send(ctx context.Context, t Ticket, subject, body string, to []string) {
+	from := ""
+	if q := f.cfg().Queue(ptr(t.QueueKey)); q != nil {
+		from = q.FromEmail
 	}
-	f.mail(ctx, f.userEmails(ctx, userIDs...), fmt.Sprintf("[%s] %s à approuver : %s", t.Ref, what, t.Title), body, f.consoleURL(t.ID)+"?tab=approvals")
+	requester, staff := f.recipients(ctx, t, to)
+	if requester != "" {
+		f.mail(ctx, from, []string{requester}, subject, body, f.portalURL(t.ID))
+	}
+	f.mail(ctx, from, staff, subject, body, f.consoleURL(t.ID))
+}
+
+func (f *feature) notifyCreated(ctx context.Context, t Ticket) {
+	if !t.Planned && t.Source != "alert" {
+		f.notify(ctx, t, "created_requester", []string{"requester"}, "")
+	}
+	f.notify(ctx, t, "created_queue", []string{"queue_email", "assignee"}, "")
+}
+
+func (f *feature) notifyApprovers(ctx context.Context, t Ticket, users []string) {
+	tpl := f.cfg().Template("approval")
+	if tpl == nil || tpl.Off || len(users) == 0 {
+		return
+	}
+	v := f.vars(t, "")
+	f.mail(ctx, "", f.userEmails(ctx, users...), tc.Render(tpl.Subject, v), tc.Render(tpl.Body, v), f.consoleURL(t.ID)+"?tab=approvals")
 }
 
 func firstNonEmpty(v ...string) string {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxb1906/regie/proto"
 	"github.com/maxb1906/regie/server/internal/core"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 	"github.com/maxb1906/regie/server/internal/features/tickets"
 	"github.com/maxb1906/regie/server/internal/jobs"
 	"github.com/maxb1906/regie/server/internal/rbac"
@@ -270,15 +271,16 @@ func (f *feature) createWave(ctx context.Context, kind string, ring *Ring, group
 	}
 	var change tickets.Ticket
 	if cab {
-		ctype := "normal"
+		integ := tc.Of(f.d).Current().Types.Integrations
+		ctype := ""
 		if emergency {
-			ctype = "emergency"
+			ctype = waveEmergency(tc.Of(f.d).Current(), integ.Wave)
 		}
 		end := start.Add(time.Duration(tp.DurationMinutes) * time.Minute)
 		if justification == "" {
 			justification = "Maintien des postes à jour (politique de mise à jour)."
 		}
-		change, err = svc.Create(ctx, tickets.CreateInput{Type: "change", ChangeType: ctype, Title: title, Description: desc, Category: tp.Category,
+		change, err = svc.Create(ctx, tickets.CreateInput{Type: integ.Wave, ChangeType: ctype, Title: title, Description: desc, Category: tp.Category,
 			ImplPlan: tp.ImplPlan, BackoutPlan: tp.BackoutPlan, TestPlan: tp.TestPlan, Risk: tp.Risk, PlannedStart: &start, PlannedEnd: &end,
 			MachineIDs: machines, Justification: justification, TemplateID: tp.ID, Source: "updatepolicy"})
 		if err == nil {
@@ -299,14 +301,30 @@ func (f *feature) createWave(ctx context.Context, kind string, ring *Ring, group
 	}
 	_ = f.d.Audit.Record(ctx, "updatepolicy.wave_create", title, "", map[string]any{"wave": waveID, "change": change.Ref, "patches": len(patchIDs), "machines": len(machines)})
 	// Changement standard : déjà approuvé.
-	if cur, err := svc.Get(ctx, change.ID); err == nil && cur.Status == "approved" {
+	if cur, err := svc.Get(ctx, change.ID); err == nil && cur.StatusPurpose == tc.PurposeApproved {
 		f.approveWave(ctx, waveID)
 	}
 	return waveID, nil
 }
 
+// waveEmergency : variante d'urgence du type des vagues (« emergency » du préréglage).
+func waveEmergency(c *tc.Config, typ string) string {
+	if v := c.Type(typ).Variant("emergency"); v != nil {
+		return v.Key
+	}
+	return ""
+}
+
+// move fait avancer le changement vers un rôle technique ou une catégorie ; un
+// workflow qui ne le permet pas laisse une note au lieu de bloquer la vague.
+func (f *feature) move(ctx context.Context, ch tickets.Ticket, to string, in tickets.UpdateInput) {
+	if err := f.tk().MoveTo(ctx, ch, to, in); err != nil {
+		_ = f.tk().AddComment(ctx, ch.ID, "internal", strings.TrimSpace(in.Note+"\n\nStatut inchangé : "+err.Error()), nil)
+	}
+}
+
 // onChange : décision du CAB (ou changement standard) → vague.
-func (f *feature) onChange(ctx context.Context, changeID, status string) {
+func (f *feature) onChange(ctx context.Context, changeID, purpose string) {
 	ctx = policyCtx(ctx)
 	rows, err := f.d.DB.Query(ctx, `SELECT id::text FROM update_waves WHERE change_id::text=$1 AND state='awaiting_change'`, changeID)
 	if err != nil {
@@ -321,11 +339,11 @@ func (f *feature) onChange(ctx context.Context, changeID, status string) {
 	}
 	rows.Close()
 	for _, id := range ids {
-		switch status {
-		case "approved":
+		switch purpose {
+		case tc.PurposeApproved:
 			f.approveWave(ctx, id)
-		case "rejected", "cancelled":
-			_, _ = f.d.DB.Exec(ctx, `UPDATE update_waves SET state=$2, finished_at=now() WHERE id::text=$1 AND state='awaiting_change'`, id, status)
+		case tc.PurposeRejected, tc.PurposeCancelled:
+			_, _ = f.d.DB.Exec(ctx, `UPDATE update_waves SET state=$2, finished_at=now() WHERE id::text=$1 AND state='awaiting_change'`, id, purpose)
 		}
 	}
 }
@@ -377,9 +395,8 @@ func (f *feature) approveWave(ctx context.Context, id string) {
 		}
 	}
 	_ = f.d.Audit.Record(ctx, "updatepolicy.wave_approved", w.RingName+ref, "", map[string]any{"wave": w.ID, "patches": len(w.PatchIDs), "groups": len(w.GroupIDs)})
-	if svc != nil && w.ChangeID != nil && ch.Status == "approved" {
-		st := "in_progress"
-		_ = svc.Update(ctx, ch, tickets.UpdateInput{Status: &st, Note: fmt.Sprintf("Approbations écrites pour %d mise(s) à jour ; installation dans les fenêtres de maintenance, échéance forcée le %s",
+	if svc != nil && w.ChangeID != nil && ch.StatusPurpose == tc.PurposeApproved {
+		f.move(ctx, ch, tc.PurposeImplementation, tickets.UpdateInput{Note: fmt.Sprintf("Approbations écrites pour %d mise(s) à jour ; installation dans les fenêtres de maintenance, échéance forcée le %s",
 			len(w.PatchIDs), time.Now().AddDate(0, 0, deadlineDays).Format("02/01/2006"))})
 	}
 	if w.Kind == "manual" || deadlineDays == 0 {
@@ -481,19 +498,21 @@ func (f *feature) finish(ctx context.Context, w wave) {
 		return
 	}
 	ch, err := svc.Get(ctx, *w.ChangeID)
-	if err != nil || !tickets.IsOpen(ch.Status) {
+	if err != nil || !ch.Open() {
 		return
 	}
-	if ch.Status == "approved" {
-		st := "in_progress"
-		_ = svc.Update(ctx, ch, tickets.UpdateInput{Status: &st})
-		ch, _ = svc.Get(ctx, ch.ID)
+	if ch.StatusPurpose == tc.PurposeApproved {
+		f.move(ctx, ch, tc.PurposeImplementation, tickets.UpdateInput{})
+		if cur, err := svc.Get(ctx, ch.ID); err == nil {
+			ch = cur
+		}
 	}
-	st := "review"
-	if ch.ChangeType == "standard" {
-		st = "closed"
+	// Un changement pré-approuvé se clôt seul ; les autres attendent leur revue.
+	to := tc.PurposeReview
+	if v := tc.Of(f.d).Current().Type(ch.Type).Variant(ch.ChangeType); v != nil && v.TemplateOnly {
+		to = tc.CatClosed
 	}
-	_ = svc.Update(ctx, ch, tickets.UpdateInput{Status: &st, Review: &review, ReviewResult: &result, Note: "Vague terminée"})
+	f.move(ctx, ch, to, tickets.UpdateInput{Review: &review, ReviewResult: &result, Note: "Vague terminée"})
 }
 
 // onPatchResult enregistre les résultats d'installation des vagues approuvées
@@ -581,7 +600,7 @@ func (f *feature) failureIncident(ctx context.Context, w wave, machineID, jobID 
 		_ = svc.AddComment(ctx, *existing, "internal", body, map[string]any{"job_id": jobID})
 		return
 	}
-	inc, err := svc.Create(ctx, tickets.CreateInput{Type: "incident", Title: "Échec de mise à jour sur " + host, Description: body,
+	inc, err := svc.Create(ctx, tickets.CreateInput{Type: tc.Of(f.d).Current().Types.Integrations.Failure, Title: "Échec de mise à jour sur " + host, Description: body,
 		Impact: 3, Urgency: 2, Category: "Mises à jour", MachineIDs: []string{machineID}, Source: "updatepolicy"})
 	if err != nil {
 		return
@@ -735,9 +754,8 @@ func (f *feature) cancelWave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if svc := f.tk(); svc != nil && wv.ChangeID != nil {
-		if ch, err := svc.Get(ctx, *wv.ChangeID); err == nil && tickets.IsOpen(ch.Status) {
-			st := "cancelled"
-			_ = svc.Update(ctx, ch, tickets.UpdateInput{Status: &st, Note: "Vague annulée par " + core.ActorFrom(ctx).Username})
+		if ch, err := svc.Get(ctx, *wv.ChangeID); err == nil && ch.Open() {
+			f.move(ctx, ch, tc.PurposeCancelled, tickets.UpdateInput{Note: "Vague annulée par " + core.ActorFrom(ctx).Username})
 		}
 	}
 	_ = f.d.Audit.Record(ctx, "updatepolicy.wave_cancel", wv.RingName, "", map[string]any{"wave": wv.ID})

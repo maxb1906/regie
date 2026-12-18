@@ -44,6 +44,7 @@ type feature struct {
 
 func register(r chi.Router, d *deps.Deps) {
 	f := &feature{d: d, busy: make(chan struct{}, 4)}
+	d.Provide("assistant", f)
 	r.Get("/api/assistant", f.status)
 	r.With(rbac.Require("tickets.read")).Post("/api/assistant/tickets/{id}/summary", f.ticketFn("summary"))
 	r.With(rbac.Require("tickets.write")).Post("/api/assistant/tickets/{id}/category", f.ticketFn("category"))
@@ -346,6 +347,24 @@ func (f *feature) ticketFn(fn string) http.HandlerFunc {
 		}
 		core.OK(w, res)
 	}
+}
+
+// SummarizeTicket : résumé demandé par une règle du ticketing (mêmes réglages et même audit).
+func (f *feature) SummarizeTicket(ctx context.Context, ticketID string) (string, error) {
+	s, c, err := f.ready(ctx)
+	if err != nil {
+		return "", err
+	}
+	svc, ok := f.d.Service("tickets").(*tickets.Service)
+	if !ok {
+		return "", core.ErrUnavailable("Ticketing indisponible")
+	}
+	t, err := svc.Digest(ctx, rbac.From(ctx), ticketID)
+	if err != nil {
+		return "", err
+	}
+	user, _ := TicketText(t)
+	return f.call(ctx, s, c, "summary", t.Ref, Prompt{System: systems["summary"], User: user})
 }
 
 // Limites du texte envoyé : description et fil (les messages les plus anciens sont omis d'abord).

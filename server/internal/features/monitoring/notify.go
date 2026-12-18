@@ -34,6 +34,7 @@ type ChannelConfig struct {
 	URL        string   `json:"url,omitempty"`
 	Token      string   `json:"token,omitempty"`
 	Recipients []string `json:"recipients,omitempty"`
+	From       string   `json:"-"` // expéditeur propre (file de tickets), sinon celui du serveur SMTP
 }
 
 // SMTPSettings : serveur d'envoi des e-mails.
@@ -101,7 +102,7 @@ func (n *Notifier) Send(ctx context.Context, kind string, cfg ChannelConfig, msg
 	title := strings.TrimSpace(prefix + " " + msg.Title)
 	switch kind {
 	case "email":
-		return n.sendEmail(ctx, cfg.Recipients, title, msg)
+		return n.sendEmail(ctx, cfg.From, cfg.Recipients, title, msg)
 	case "teams":
 		color := map[string]string{"critical": "D13438", "warning": "FFAA44", "info": "0078D4"}[msg.Severity]
 		if msg.State == "resolved" {
@@ -194,7 +195,7 @@ func (n *Notifier) smtpSettings(ctx context.Context) (SMTPSettings, error) {
 	return s, nil
 }
 
-func (n *Notifier) sendEmail(ctx context.Context, to []string, subject string, msg Notification) error {
+func (n *Notifier) sendEmail(ctx context.Context, from string, to []string, subject string, msg Notification) error {
 	if len(to) == 0 {
 		return fmt.Errorf("aucun destinataire")
 	}
@@ -204,6 +205,9 @@ func (n *Notifier) sendEmail(ctx context.Context, to []string, subject string, m
 	}
 	if s.Port == 0 {
 		s.Port = 587
+	}
+	if from != "" {
+		s.From = from
 	}
 	var body strings.Builder
 	fmt.Fprintf(&body, "From: %s\r\nTo: %s\r\nSubject: =?UTF-8?B?%s?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\nDate: %s\r\n\r\n",

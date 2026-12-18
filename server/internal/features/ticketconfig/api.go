@@ -44,8 +44,8 @@ func register(r chi.Router, d *deps.Deps) {
 	}
 	d.Provide("ticketconfig", s)
 
-	r.With(rbac.RequireAny(append([]string{"tickets.read"}, Perms...)...)).Get("/ticket-config", s.runtime)
-	r.Route("/ticket-config", func(r chi.Router) {
+	r.With(rbac.RequireAny(append([]string{"tickets.read"}, Perms...)...)).Get("/api/ticket-config", s.runtime)
+	r.Route("/api/ticket-config", func(r chi.Router) {
 		r.Use(rbac.RequireAny(Perms...))
 		r.Get("/docs", s.list)
 		r.Get("/docs/{domain}/{key}", s.doc)

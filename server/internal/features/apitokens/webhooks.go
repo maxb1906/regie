@@ -83,6 +83,24 @@ func (f *feature) onEvent(ctx context.Context, event string, payload any) {
 	}
 }
 
+// DeliverTo envoie un événement à un webhook désigné par son nom (règles du ticketing).
+func (f *feature) DeliverTo(ctx context.Context, name, event string, payload any) error {
+	var id string
+	err := f.d.DB.QueryRow(ctx, `SELECT id::text FROM webhooks WHERE enabled AND lower(name)=lower($1) ORDER BY created_at LIMIT 1`, name).Scan(&id)
+	if core.IsNoRows(err) {
+		return core.ErrNotFound("Webhook introuvable ou désactivé : " + name)
+	}
+	if err != nil {
+		return err
+	}
+	h, err := f.loadHook(ctx, id)
+	if err != nil {
+		return err
+	}
+	go f.deliver(context.WithoutCancel(ctx), h, event, payload, Retries)
+	return nil
+}
+
 // deliver envoie un événement avec nouvelles tentatives et note le résultat.
 func (f *feature) deliver(ctx context.Context, h hook, event string, payload any, retries []time.Duration) (int, string) {
 	var id string

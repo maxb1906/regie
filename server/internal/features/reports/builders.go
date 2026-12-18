@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	"github.com/maxb1906/regie/server/internal/features/reports/pdf"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 )
 
 // Kinds : rapports disponibles.
@@ -207,11 +208,22 @@ func (f *feature) patches(ctx context.Context, d *pdf.Doc, rq request) error {
 }
 
 func (f *feature) sla(ctx context.Context, d *pdf.Doc, rq request) error {
+	conf := tc.Of(f.d).Current()
+	planned := conf.PlannedTypes()
+	prio := func(n int) string {
+		if l := conf.LevelAt(n); l != nil {
+			if l.Short != "" {
+				return l.Short
+			}
+			return l.Label
+		}
+		return fmt.Sprintf("P%d", n)
+	}
 	rows, err := f.d.DB.Query(ctx, `SELECT type, priority, count(*),
 		count(*) FILTER (WHERE resolved_at IS NOT NULL),
 		count(*) FILTER (WHERE sla_respond_breached), count(*) FILTER (WHERE sla_resolve_breached)
-		FROM tickets WHERE type IN ('incident','request') AND created_at >= $1 AND created_at < $2
-		GROUP BY type, priority ORDER BY type, priority`, rq.From, rq.To)
+		FROM tickets WHERE type <> ALL($3::text[]) AND created_at >= $1 AND created_at < $2
+		GROUP BY type, priority ORDER BY type, priority`, rq.From, rq.To, planned)
 	if err != nil {
 		return err
 	}
@@ -220,14 +232,18 @@ func (f *feature) sla(ctx context.Context, d *pdf.Doc, rq request) error {
 	var total, ok int
 	for rows.Next() {
 		var typ string
-		var prio, n, resolved, rb, sb int
-		if err := rows.Scan(&typ, &prio, &n, &resolved, &rb, &sb); err != nil {
+		var level, n, resolved, rb, sb int
+		if err := rows.Scan(&typ, &level, &n, &resolved, &rb, &sb); err != nil {
 			return err
 		}
 		total += n
 		within := n - sb
 		ok += within
-		table = append(table, []string{map[string]string{"incident": "Incident", "request": "Demande"}[typ], fmt.Sprintf("P%d", prio), fmt.Sprint(n), fmt.Sprint(resolved),
+		label := typ
+		if t := conf.Type(typ); t != nil {
+			label = t.Label
+		}
+		table = append(table, []string{label, prio(level), fmt.Sprint(n), fmt.Sprint(resolved),
 			fmt.Sprint(rb), fmt.Sprint(sb), pct(within, n)})
 	}
 	if err := rows.Err(); err != nil {
@@ -240,7 +256,7 @@ func (f *feature) sla(ctx context.Context, d *pdf.Doc, rq request) error {
 		{Label: "Prise en charge hors délai", Weight: 2, Align: pdf.Right}, {Label: "Résolution hors délai", Weight: 2, Align: pdf.Right}, {Label: "Dans les délais", Weight: 1.4, Align: pdf.Right}}, table)
 
 	br, err := f.d.DB.Query(ctx, `SELECT ref, title, priority, created_at, resolve_due, resolved_at FROM tickets
-		WHERE type IN ('incident','request') AND created_at >= $1 AND created_at < $2 AND sla_resolve_breached ORDER BY priority, created_at LIMIT 100`, rq.From, rq.To)
+		WHERE type <> ALL($3::text[]) AND created_at >= $1 AND created_at < $2 AND sla_resolve_breached ORDER BY priority, created_at LIMIT 100`, rq.From, rq.To, planned)
 	if err != nil {
 		return err
 	}
@@ -248,13 +264,13 @@ func (f *feature) sla(ctx context.Context, d *pdf.Doc, rq request) error {
 	var t2 [][]string
 	for br.Next() {
 		var ref, title string
-		var prio int
+		var level int
 		var created time.Time
 		var due, resolved *time.Time
-		if err := br.Scan(&ref, &title, &prio, &created, &due, &resolved); err != nil {
+		if err := br.Scan(&ref, &title, &level, &created, &due, &resolved); err != nil {
 			return err
 		}
-		t2 = append(t2, []string{ref, title, fmt.Sprintf("P%d", prio), created.Local().Format("02/01 15:04"), fmtTime(due), fmtTime(resolved)})
+		t2 = append(t2, []string{ref, title, prio(level), created.Local().Format("02/01 15:04"), fmtTime(due), fmtTime(resolved)})
 	}
 	d.Heading("Tickets résolus hors délai")
 	d.Table([]pdf.Col{{Label: "Réf.", Weight: 1.2}, {Label: "Titre", Weight: 5}, {Label: "Prio.", Weight: 0.7}, {Label: "Créé", Weight: 1.3}, {Label: "Échéance", Weight: 1.3}, {Label: "Résolu", Weight: 1.3}}, t2)
