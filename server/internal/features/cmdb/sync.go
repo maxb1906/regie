@@ -354,7 +354,7 @@ func deviceClass(typ, descr string) (string, string) {
 	return "", ""
 }
 
-func (f *feature) syncDevices(ctx context.Context, st Settings) {
+func (f *feature) syncDevices(ctx context.Context) {
 	rows, err := f.d.DB.Query(ctx, `SELECT d.id::text, host(d.ip), d.mac, d.hostname, d.netbios, d.device_type, d.machine_id::text, d.snmp FROM discovered_devices d`)
 	if err != nil {
 		f.d.Log.Warn("cmdb : lecture des équipements découverts", "err", err)
@@ -390,7 +390,6 @@ func (f *feature) syncDevices(ctx context.Context, st Settings) {
 		if d.snmp != nil {
 			_ = json.Unmarshal(d.snmp, &sn)
 		}
-		cls, devType := deviceClass(d.typ, sn.SysDescr)
 		var ciID string
 		err := f.d.DB.QueryRow(ctx, `SELECT id::text FROM cis WHERE device_id::text=$1`, d.id).Scan(&ciID)
 		if core.IsNoRows(err) && mac != "" {
@@ -401,28 +400,10 @@ func (f *feature) syncDevices(ctx context.Context, st Settings) {
 				AND class_id IN ('network','peripheral','workstation','server') LIMIT 1`, d.ip).Scan(&ciID)
 		}
 		name := firstNonEmpty(d.host, d.netbios, sn.SysName, d.ip)
-		if core.IsNoRows(err) {
-			if cls == "" {
-				if !st.SyncUnknownDevices {
-					continue
-				}
-				cls, devType = "peripheral", "autre"
-			}
-			attrs := map[string]any{}
-			if devType != "" {
-				attrs["device_type"] = devType
-			}
-			if cls == "network" && d.snmp != nil {
-				attrs["managed"] = true
-			}
-			raw, _ := json.Marshal(attrs)
-			src, _ := json.Marshal(map[string]string{"attrs.device_type": "auto:decouverte"})
-			if err := f.d.DB.QueryRow(ctx, `INSERT INTO cis(class_id, name, status, device_id, attrs, sources) VALUES ($1,$2,'in_service',$3,$4,$5) RETURNING id::text`,
-				cls, name, d.id, raw, src).Scan(&ciID); err != nil {
-				continue
-			}
-			_ = addHistory(ctx, f.d.DB, ciID, "create", "", "", name, "auto:decouverte")
-		} else if err != nil {
+		if err != nil {
+			// 1.5.1 : la CMDB ne contient que le parc (machines avec agent) et les
+			// ajouts manuels. Un équipement découvert sans CI correspondant n'en
+			// crée plus : « Ajouter à la CMDB » depuis la page Découverte.
 			continue
 		} else {
 			_, _ = f.d.DB.Exec(ctx, `UPDATE cis SET device_id=$2 WHERE id=$1 AND device_id IS NULL`, ciID, d.id)
@@ -471,7 +452,7 @@ func (f *feature) syncAll(ctx context.Context) {
 			f.d.Log.Warn("cmdb : synchronisation de la machine", "machine", id, "err", err)
 		}
 	}
-	f.syncDevices(ctx, st)
+	f.syncDevices(ctx)
 
 	// Machines absentes (ou supprimées) depuis N jours : « à vérifier », jamais retirées automatiquement.
 	_, _ = f.d.DB.Exec(ctx, `
@@ -641,4 +622,113 @@ func (f *feature) mergeDuplicate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	core.OK(w, map[string]any{"ok": true, "kept": keep})
+}
+
+// ---------- Ajout manuel d'un équipement découvert (1.5.1) ----------
+
+// deviceCIs : CI rattachés aux équipements découverts (pour la page Découverte).
+func (f *feature) deviceCIs(w http.ResponseWriter, r *http.Request) {
+	rows, err := f.d.DB.Query(r.Context(), `SELECT device_id::text, id::text, number, name FROM cis WHERE device_id IS NOT NULL`)
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var dev, id, name string
+		var n int64
+		if rows.Scan(&dev, &id, &n, &name) == nil {
+			out = append(out, map[string]any{"device_id": dev, "ci_id": id, "ref": Ref(n), "name": name})
+		}
+	}
+	core.OK(w, out)
+}
+
+// addDevice crée le CI d'un équipement découvert, à la demande d'un opérateur.
+func (f *feature) addDevice(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DeviceID string `json:"device_id"`
+		ClassID  string `json:"class_id"`
+	}
+	if err := core.Decode(r, &in); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	var ip, mac, host, netbios, typ string
+	var machine *string
+	var snmpRaw []byte
+	err := f.d.DB.QueryRow(ctx, `SELECT host(ip), mac, hostname, netbios, device_type, machine_id::text, snmp FROM discovered_devices WHERE id::text=$1`, in.DeviceID).
+		Scan(&ip, &mac, &host, &netbios, &typ, &machine, &snmpRaw)
+	if core.IsNoRows(err) {
+		core.Fail(w, r, core.ErrNotFound("Équipement découvert introuvable"))
+		return
+	}
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	if machine != nil {
+		core.Fail(w, r, core.ErrConflict("Cet équipement a un agent : son CI est créé avec la machine"))
+		return
+	}
+	var existing string
+	if err := f.d.DB.QueryRow(ctx, `SELECT id::text FROM cis WHERE device_id::text=$1`, in.DeviceID).Scan(&existing); err == nil {
+		core.Fail(w, r, core.ErrConflict("Cet équipement est déjà dans la CMDB"))
+		return
+	}
+	var sn snmpLite
+	if snmpRaw != nil {
+		_ = json.Unmarshal(snmpRaw, &sn)
+	}
+	cls, devType := deviceClass(typ, sn.SysDescr)
+	if in.ClassID != "" {
+		cls = in.ClassID
+	}
+	if cls == "" {
+		cls, devType = "peripheral", "autre"
+	}
+	classes, err := f.loadClasses(ctx)
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	if _, ok := classes[cls]; !ok {
+		core.Fail(w, r, core.ErrBadRequest("Classe inconnue"))
+		return
+	}
+	attrs := map[string]any{}
+	if devType != "" && (cls == "network" || cls == "peripheral") {
+		attrs["device_type"] = devType
+	}
+	if cls == "network" && snmpRaw != nil {
+		attrs["managed"] = true
+	}
+	name := firstNonEmpty(host, netbios, sn.SysName, ip)
+	raw, _ := json.Marshal(attrs)
+	var ciID string
+	if err := f.d.DB.QueryRow(ctx, `INSERT INTO cis(class_id, name, status, device_id, attrs, sources) VALUES ($1,$2,'in_service',$3,$4,'{}') RETURNING id::text`,
+		cls, name, in.DeviceID, raw).Scan(&ciID); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	_ = addHistory(ctx, f.d.DB, ciID, "create", "", "", name, "manuel")
+	source := "auto:decouverte"
+	if snmpRaw != nil {
+		source = "auto:snmp"
+	}
+	av := autoValues{source: source, fields: map[string]string{"name": name, "ip": ip}, attrs: map[string]any{}}
+	if m := NormMAC(mac); m != "" {
+		av.macs = []string{m}
+	}
+	if err := f.apply(ctx, ciID, av, true); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	if err := f.d.Audit.Record(ctx, "cmdb.ci_create", name, "", map[string]any{"ci": ciID, "device": in.DeviceID, "ip": ip}); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	core.OK(w, map[string]any{"id": ciID})
 }

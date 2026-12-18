@@ -12,6 +12,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
+import { Link } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
 
 // ---------- Boutons ----------
@@ -411,4 +412,96 @@ export function useAction() {
     [toast],
   )
   return { busy, run }
+}
+
+// ---------- Tiroir latéral (1.5.1) ----------
+
+/**
+ * Panneau qui glisse depuis la droite pour consulter un élément sans quitter la
+ * liste : la liste reste utilisable (cliquer une autre ligne remplace le
+ * contenu). Échap ferme le tiroir.
+ */
+export function Drawer({ title, subtitle, href, onClose, children, footer }: {
+  title: ReactNode
+  subtitle?: ReactNode
+  /** Adresse de la fiche complète. */
+  href?: string
+  onClose: () => void
+  children: ReactNode
+  footer?: ReactNode
+}) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onClose()
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [onClose])
+  useEffect(() => {
+    ref.current?.focus()
+  }, [])
+  return (
+    <aside className="drawer" role="complementary" aria-label="Aperçu" ref={ref} tabIndex={-1}>
+      <div className="drawer-head">
+        <div className="drawer-title">
+          <h2>{title}</h2>
+          {subtitle && <div className="drawer-sub">{subtitle}</div>}
+        </div>
+        {href && (
+          <Link className="icon-btn" to={href} title="Ouvrir la fiche complète" aria-label="Ouvrir la fiche complète">
+            <Icon name="open" size={17} />
+          </Link>
+        )}
+        <IconButton icon="close" label="Fermer l’aperçu" onClick={onClose} />
+      </div>
+      <div className="drawer-body">{children}</div>
+      {footer && <div className="drawer-foot">{footer}</div>}
+    </aside>
+  )
+}
+
+/** Valeur copiable d'un clic (IP, MAC, numéro de série…), en police à chasse fixe. */
+export function Copyable({ text, children }: { text: string; children?: ReactNode }) {
+  const toast = useToast()
+  if (!text) return null
+  return (
+    <span className="copyable">
+      <span className="mono">{children ?? text}</span>
+      <button
+        type="button"
+        className="copy-btn"
+        aria-label={`Copier ${text}`}
+        title="Copier"
+        onClick={(e) => {
+          e.stopPropagation()
+          navigator.clipboard.writeText(text).then(() => toast(`${text} copié`))
+        }}
+      >
+        <Icon name="copy" size={13} />
+      </button>
+    </span>
+  )
+}
+
+/** Filtres actifs en pilules, chacune retirable d'un clic. */
+export function FilterPills({ items, onClear }: { items: { key: string; label: ReactNode; onRemove: () => void }[]; onClear?: () => void }) {
+  if (!items.length) return null
+  return (
+    <div className="pills" aria-label="Filtres actifs">
+      {items.map((i) => (
+        <span key={i.key} className="pill">
+          {i.label}
+          <button type="button" aria-label="Retirer le filtre" onClick={i.onRemove}>
+            <Icon name="close" size={12} />
+          </button>
+        </span>
+      ))}
+      {onClear && items.length > 1 && (
+        <button type="button" className="link-btn small" onClick={onClear}>
+          Tout effacer
+        </button>
+      )}
+    </div>
+  )
 }

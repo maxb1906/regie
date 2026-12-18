@@ -75,6 +75,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Get("/api/topology/racks", f.racks)
 		r.Get("/api/topology/settings", f.getSettings)
 		r.Get("/api/topology/status", f.status)
+		r.Get("/api/topology/containers", f.listContainers)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.Require("topology.edit"))
@@ -86,6 +87,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Put("/api/topology/links/{id}", f.updateLink)
 		r.Delete("/api/topology/links/{id}", f.deleteLink)
 		r.Put("/api/topology/views/{kind}", f.saveView)
+		r.Put("/api/topology/containers/{ci}", f.setContainer)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.Require("settings.admin"))

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from './api'
+import { api, onChange, topicOf, touches } from './api'
 
 /** Charge une ressource GET ; recharge quand l'URL change. url = null : rien. */
 export function useApi<T = any>(url: string | null, opts: { interval?: number } = {}) {
@@ -37,6 +37,30 @@ export function useApi<T = any>(url: string | null, opts: { interval?: number } 
     }, opts.interval)
     return () => window.clearInterval(t)
   }, [opts.interval, url, reload])
+
+  // 1.5.1 : rechargement quand le domaine change (écriture locale ou flux /api/live)
+  // et au retour sur l'onglet ; plusieurs annonces rapprochées ne font qu'un rechargement.
+  useEffect(() => {
+    if (!url) return
+    const topic = topicOf(url)
+    let t = 0
+    const later = () => {
+      window.clearTimeout(t)
+      t = window.setTimeout(() => reload(), 250)
+    }
+    const off = onChange((x) => {
+      if (touches(x, topic)) later()
+    })
+    const vis = () => {
+      if (document.visibilityState === 'visible' && opts.interval) later()
+    }
+    document.addEventListener('visibilitychange', vis)
+    return () => {
+      off()
+      window.clearTimeout(t)
+      document.removeEventListener('visibilitychange', vis)
+    }
+  }, [url, reload, opts.interval])
 
   return { data, error, loading, reload, setData }
 }

@@ -41,6 +41,8 @@ type Node struct {
 	Collected   bool    `json:"collected,omitempty"`
 	PollError   string  `json:"poll_error,omitempty"`
 	Count       int     `json:"count,omitempty"`
+	Container   bool    `json:"container,omitempty"` // CI affiché comme un groupe (1.5.1)
+	Added       bool    `json:"added,omitempty"`     // placé à la main sur la vue (1.5.1)
 }
 
 // Edge : arête d'une vue.
@@ -65,25 +67,34 @@ type Layout struct {
 	Groups      json.RawMessage               `json:"groups"`
 	Annotations json.RawMessage               `json:"annotations"`
 	Hidden      []string                      `json:"hidden"`
+	Parents     map[string]string             `json:"parents"` // nœud -> groupe choisi par l'opérateur ("" : hors groupe)
+	Added       []string                      `json:"added"`   // CI placés à la main
 	UpdatedBy   string                        `json:"updated_by"`
 	UpdatedAt   *time.Time                    `json:"updated_at"`
 }
 
 func (f *feature) layout(ctx context.Context, kind, site string) Layout {
-	l := Layout{Positions: map[string]map[string]float64{}, Groups: json.RawMessage("[]"), Annotations: json.RawMessage("[]"), Hidden: []string{}}
-	var pos, hidden []byte
+	l := Layout{Positions: map[string]map[string]float64{}, Groups: json.RawMessage("[]"), Annotations: json.RawMessage("[]"), Hidden: []string{},
+		Parents: map[string]string{}, Added: []string{}}
+	var pos, hidden, parents, added []byte
 	var at time.Time
-	err := f.d.DB.QueryRow(ctx, `SELECT positions, groups, annotations, hidden, updated_by, updated_at FROM topo_views
-		WHERE kind=$1 AND coalesce(site_id::text,'')=$2`, kind, site).Scan(&pos, &l.Groups, &l.Annotations, &hidden, &l.UpdatedBy, &at)
+	err := f.d.DB.QueryRow(ctx, `SELECT positions, groups, annotations, hidden, parents, added, updated_by, updated_at FROM topo_views
+		WHERE kind=$1 AND coalesce(site_id::text,'')=$2`, kind, site).Scan(&pos, &l.Groups, &l.Annotations, &hidden, &parents, &added, &l.UpdatedBy, &at)
 	if err == nil {
 		_ = json.Unmarshal(pos, &l.Positions)
 		_ = json.Unmarshal(hidden, &l.Hidden)
+		_ = json.Unmarshal(parents, &l.Parents)
+		_ = json.Unmarshal(added, &l.Added)
 		l.UpdatedAt = &at
 	}
 	if l.Positions == nil {
 		l.Positions = map[string]map[string]float64{}
 	}
+	if l.Parents == nil {
+		l.Parents = map[string]string{}
+	}
 	l.Hidden = core.NonNil(l.Hidden)
+	l.Added = core.NonNil(l.Added)
 	return l
 }
 
@@ -98,6 +109,8 @@ func (f *feature) saveView(w http.ResponseWriter, r *http.Request) {
 		Groups      json.RawMessage               `json:"groups"`
 		Annotations json.RawMessage               `json:"annotations"`
 		Hidden      []string                      `json:"hidden"`
+		Parents     map[string]string             `json:"parents"`
+		Added       []string                      `json:"added"`
 	}
 	if err := core.Decode(r, &in); err != nil {
 		core.Fail(w, r, err)
@@ -110,23 +123,28 @@ func (f *feature) saveView(w http.ResponseWriter, r *http.Request) {
 		in.Annotations = json.RawMessage("[]")
 	}
 	var g, a []map[string]any
-	if json.Unmarshal(in.Groups, &g) != nil || json.Unmarshal(in.Annotations, &a) != nil || len(g) > 200 || len(a) > 500 || len(in.Positions) > 20000 {
+	if json.Unmarshal(in.Groups, &g) != nil || json.Unmarshal(in.Annotations, &a) != nil || len(g) > 200 || len(a) > 500 || len(in.Positions) > 20000 || len(in.Parents) > 20000 || len(in.Added) > 2000 {
 		core.Fail(w, r, core.ErrBadRequest("Mise en forme invalide"))
 		return
 	}
 	pos, _ := json.Marshal(core.NonNilMap(in.Positions))
 	hid, _ := json.Marshal(core.NonNil(in.Hidden))
+	if in.Parents == nil {
+		in.Parents = map[string]string{}
+	}
+	par, _ := json.Marshal(in.Parents)
+	add, _ := json.Marshal(core.NonNil(in.Added))
 	ctx := r.Context()
 	site := r.URL.Query().Get("site")
 	var siteArg any
 	if site != "" {
 		siteArg = site
 	}
-	tag, err := f.d.DB.Exec(ctx, `UPDATE topo_views SET positions=$3, groups=$4, annotations=$5, hidden=$6, updated_by=$7, updated_at=now()
-		WHERE kind=$1 AND coalesce(site_id::text,'')=$2`, kind, site, pos, []byte(in.Groups), []byte(in.Annotations), hid, core.ActorFrom(ctx).Username)
+	tag, err := f.d.DB.Exec(ctx, `UPDATE topo_views SET positions=$3, groups=$4, annotations=$5, hidden=$6, parents=$7, added=$8, updated_by=$9, updated_at=now()
+		WHERE kind=$1 AND coalesce(site_id::text,'')=$2`, kind, site, pos, []byte(in.Groups), []byte(in.Annotations), hid, par, add, core.ActorFrom(ctx).Username)
 	if err == nil && tag.RowsAffected() == 0 {
-		_, err = f.d.DB.Exec(ctx, `INSERT INTO topo_views(kind, name, site_id, positions, groups, annotations, hidden, updated_by) VALUES ($1,$1,$2,$3,$4,$5,$6,$7)`,
-			kind, siteArg, pos, []byte(in.Groups), []byte(in.Annotations), hid, core.ActorFrom(ctx).Username)
+		_, err = f.d.DB.Exec(ctx, `INSERT INTO topo_views(kind, name, site_id, positions, groups, annotations, hidden, parents, added, updated_by) VALUES ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			kind, siteArg, pos, []byte(in.Groups), []byte(in.Annotations), hid, par, add, core.ActorFrom(ctx).Username)
 	}
 	if err != nil {
 		core.Fail(w, r, err)
@@ -207,7 +225,18 @@ func (f *feature) getView(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
-	out := map[string]any{"kind": kind, "nodes": core.NonNil(nodes), "edges": core.NonNil(edges), "layout": f.layout(ctx, kind, site)}
+	lay := f.layout(ctx, kind, site)
+	nodes, err = f.withGroups(ctx, nodes, lay.Added, site)
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	edges, err = f.withRelations(ctx, kind, nodes, edges)
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	out := map[string]any{"kind": kind, "nodes": core.NonNil(nodes), "edges": core.NonNil(edges), "layout": lay}
 	for k, v := range extra {
 		out[k] = v
 	}

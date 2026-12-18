@@ -17,6 +17,7 @@ import (
 	_ "github.com/maxb1906/regie/server/internal/features/diskkeys"
 	_ "github.com/maxb1906/regie/server/internal/features/inventory"
 	_ "github.com/maxb1906/regie/server/internal/features/kb"
+	_ "github.com/maxb1906/regie/server/internal/features/live"
 	_ "github.com/maxb1906/regie/server/internal/features/monitoring"
 	_ "github.com/maxb1906/regie/server/internal/features/oemupdate"
 	_ "github.com/maxb1906/regie/server/internal/features/patch"

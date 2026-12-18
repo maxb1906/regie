@@ -54,7 +54,9 @@ export async function request<T = any>(method: string, url: string, body?: unkno
     payload = JSON.stringify(body)
   }
   const res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', ...init })
-  return parse(res)
+  const out = await parse(res)
+  if (method !== 'GET' && method !== 'HEAD') emitChange(topicOf(url))
+  return out
 }
 
 export const api = {
@@ -115,10 +117,57 @@ export function upload(url: string, data: Blob | FormData, onProgress?: (pct: nu
       } catch {
         body = xhr.responseText
       }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body)
+      if (xhr.status >= 200 && xhr.status < 300) {
+        emitChange(topicOf(url))
+        resolve(body)
+      }
       else reject(new ApiError(xhr.status, body?.error?.code ?? 'error', body?.error?.message ?? `Erreur ${xhr.status}`))
     }
     xhr.onerror = () => reject(new ApiError(0, 'network', 'Connexion au serveur impossible'))
     xhr.send(data)
   })
+}
+
+// ---------- Changements (1.5.1) ----------
+// Toute écriture réussie annonce son domaine (« tickets », « cmdb »…) ; le flux
+// /api/live annonce aussi ceux des autres utilisateurs. Les listes et compteurs
+// chargés par useApi sur le même domaine se rechargent d'eux-mêmes.
+
+type ChangeListener = (topic: string) => void
+const changeListeners = new Set<ChangeListener>()
+
+/** Domaine d'une adresse d'API : premier segment après /api/ (« /api/tickets/12 » → « tickets »). */
+export function topicOf(url: string): string {
+  const path = url.split('?')[0]
+  const m = /^\/api\/([^/]+)/.exec(path)
+  return m ? m[1] : ''
+}
+
+export function onChange(fn: ChangeListener) {
+  changeListeners.add(fn)
+  return () => {
+    changeListeners.delete(fn)
+  }
+}
+
+export function emitChange(topic: string) {
+  if (topic) changeListeners.forEach((fn) => fn(topic))
+}
+
+/**
+ * Domaines dont les écrans affichent aussi les données d'un autre : un ticket
+ * créé change les compteurs du tableau de bord, des changements et des
+ * approbations.
+ */
+const alsoShows: Record<string, string[]> = {
+  tickets: ['dashboard', 'changes', 'approvals', 'cmdb', 'machines'],
+  changes: ['tickets', 'dashboard'],
+  approvals: ['tickets', 'dashboard'],
+  cmdb: ['dashboard', 'topology'],
+  alerts: ['dashboard', 'machines', 'topology'],
+}
+
+/** Vrai si une écriture dans le domaine `changed` doit recharger un écran du domaine `shown`. */
+export function touches(changed: string, shown: string): boolean {
+  return changed === shown || !!alsoShows[changed]?.includes(shown)
 }

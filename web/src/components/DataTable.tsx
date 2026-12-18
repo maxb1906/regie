@@ -28,6 +28,7 @@ export function DataTable<T>({
   selected,
   onSelect,
   dense,
+  activeKey,
 }: {
   rows: T[]
   columns: Column<T>[]
@@ -41,6 +42,8 @@ export function DataTable<T>({
   selected?: Set<string>
   onSelect?: (s: Set<string>) => void
   dense?: boolean
+  /** Ligne ouverte dans le tiroir latéral (1.5.1). */
+  activeKey?: string | null
 }) {
   const [localSort, setLocalSort] = useState<Sort | undefined>(undefined)
   const current = sort ?? localSort
@@ -117,7 +120,8 @@ export function DataTable<T>({
               <tr
                 key={k}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={selected?.has(k) ? 'selected' : undefined}
+                className={[selected?.has(k) ? 'selected' : '', activeKey === k ? 'active' : ''].join(' ').trim() || undefined}
+                aria-current={activeKey === k ? 'true' : undefined}
                 tabIndex={onRowClick ? 0 : undefined}
                 onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(row) : undefined}
               >

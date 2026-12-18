@@ -59,7 +59,7 @@ type Settings struct {
 	MissingDays        int      `json:"missing_days"`         // machine absente de l'inventaire → « à vérifier »
 	ExpiryThresholds   []int    `json:"expiry_thresholds"`    // jours avant échéance
 	ExpiryChannelIDs   []string `json:"expiry_channel_ids"`   // canaux d'alerte (L13)
-	SyncUnknownDevices bool     `json:"sync_unknown_devices"` // créer un CI pour les équipements découverts de type inconnu
+	SyncUnknownDevices bool     `json:"sync_unknown_devices"` // ignoré depuis 1.5.1 (gardé pour la compatibilité de l'API)
 }
 
 func defaultSettings() Settings {
@@ -113,6 +113,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Get("/api/cmdb/licenses/{id}/installations", f.licenseInstallations)
 		r.Get("/api/cmdb/expiring", f.expiring)
 		r.Get("/api/cmdb/settings", f.getSettings)
+		r.Get("/api/cmdb/device-cis", f.deviceCIs)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.Require("cmdb.write"))
@@ -133,6 +134,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Post("/api/cmdb/contacts/import", f.importContacts)
 		r.Put("/api/cmdb/contacts/{id}", f.saveContact)
 		r.Post("/api/cmdb/sync", f.syncNow)
+		r.Post("/api/cmdb/device-cis", f.addDevice)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.Require("settings.admin"))

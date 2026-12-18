@@ -162,3 +162,24 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
 - `tests/e2e/rbac-sweep.mjs` : 390 routes, 0 écart, session du portail comprise. Les écritures personnelles d'un compte en lecture seule sont documentées dans le script : préférences, jeton personnel, rapport PDF.
 - Navigateur : chaque nouvelle page, assistant (résumé, catégorie, brouillon inséré, script), Kanban (glisser-déposer et menu clavier, résolution demandée), widgets (ajout, ordre, retrait, conservation), alimentation, pilotes et BIOS, diagnostic.
 - Indicateur de prise en main affiché et refermé sur ce PC Windows 11 ; tout ce qui demande le vrai parc est listé dans `docs/validation-terrain.md` avec la colonne « Ici ».
+
+## Version 1.5.1
+
+| Contenu livré | Écarts |
+|---|---|
+| CMDB limitée au parc : `syncDevices` ne crée plus de CI pour un équipement découvert ; `GET/POST /api/cmdb/device-cis` (correspondances, « Ajouter à la CMDB ») ; migration `3300` qui supprime les CI de découverte jamais touchés | Le réglage `sync_unknown_devices` reste accepté par l'API mais n'a plus d'effet |
+| Flux en direct : fonctionnalité `live` (`GET /api/live`, Server-Sent Events, domaine seul, filtré par droit) ; `useApi` se recharge quand son domaine (ou un domaine lié) change, y compris après une écriture locale | Un seul processus serveur : pas de diffusion entre plusieurs instances |
+| Topologie : glisser-déposer dans les zones, sous-réseaux et CI-groupes (parents enregistrés dans la mise en forme, positions absolues) ; « Relier » (lien physique manuel ou relation CMDB) ; CI-groupes (`topo_containers`, relation `hosts`, 4 niveaux) ; CI ajoutés à la main ; relations entre CI affichés ; migration `3310` | Un groupe ne rétrécit pas tout seul quand un élément en sort |
+| Console : jetons « Clean Enterprise » / « Ops Command Center », Inter + JetBrains Mono, icônes Lucide, barre latérale repliable par module, palette Ctrl+K, tiroir d'aperçu (tickets, CI, machines), filtres en pilules, copie au survol, fil d'Ariane des relations d'un CI | — |
+
+### Vérifications faites (1.5.1)
+
+- `go vet` et `go test` du serveur et de l'agent ; `tsc` sans erreur ; `node --test` de la console (36 cas, dont `topology/groups` et `cmdb/trail`).
+- Migration `3300` vérifiée sur des lignes réelles : un CI de découverte intact supprimé, un CI modifié à la main conservé.
+- `tests/e2e/v151.mjs` : 33 vérifications, toutes vertes, sur une instance vide. Elles couvrent la synchronisation sans création, l'ajout depuis la découverte (droits, 404, 409, champ inconnu), les CI-groupes, la mise en forme et le flux en direct (401 sans session, événement reçu par l'administrateur et par la lecture seule).
+- `tests/e2e/v150.mjs` : 249 vérifications, toutes vertes. `tests/e2e/rbac-sweep.mjs` : 395 routes, 0 écart, session du portail comprise.
+- Navigateur, en thème clair et sombre :
+  - barre latérale, palette Ctrl+K et tiroirs ;
+  - compteurs de tickets mis à jour sans recharger, avec un ticket créé hors de la console ;
+  - « Ajouter à la CMDB » et fil d'Ariane VM › hôte › switch › onduleur ;
+  - topologie : CI-groupe Proxmox, sortie d'une VM enregistrée, « Relier » en vue des services.

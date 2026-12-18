@@ -5,9 +5,10 @@ import { useApi, useDebounced } from '@/lib/hooks'
 import { ago } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable, Pager, type Sort } from '@/components/DataTable'
-import { Badge, Button, Check, ErrorBox, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
+import { Badge, Button, Check, ErrorBox, FilterPills, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
 import { CIStatus, ciStatus, Crit, criticality, Figure, Figures } from '@/components/itsm'
 import { CIForm, familyLabel, ImportCSV, useClasses } from './common'
+import { CIPreview } from './CIPreview'
 
 export default function CMDBPage() {
   const { can } = useAuth()
@@ -22,8 +23,9 @@ export default function CMDBPage() {
   const toCheck = sp.get('to_check') === '1'
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<Sort>({ key: 'name', dir: 'asc' })
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(sp.get('new') === '1')
   const [importing, setImporting] = useState(false)
+  const [peek, setPeek] = useState<string | null>(null)
   const classes = useClasses()
   const summary = useApi<any>('/api/cmdb/summary')
   const url = `/api/cmdb/cis${qs({ q: dq, class: cls, family, status, criticality: crit, to_check: toCheck ? '1' : '', page, per_page: 50, sort: sort.key, dir: sort.dir })}`
@@ -108,12 +110,25 @@ export default function CMDBPage() {
           />
           <Check label="À vérifier" checked={toCheck} onChange={(v) => setParam('to_check', v ? '1' : '')} />
         </div>
+        <div className="panel-body pills-bar">
+          <FilterPills
+            items={[
+              ...(family ? [{ key: 'family', label: <>Famille : {familyLabel[family] ?? family}</>, onRemove: () => setParam('family', '') }] : []),
+              ...(cls ? [{ key: 'class', label: <>Classe : {(classes.data ?? []).find((c) => c.id === cls)?.label ?? cls}</>, onRemove: () => setParam('class', '') }] : []),
+              ...(status ? [{ key: 'status', label: <>Statut : {status === 'all' ? 'tous' : (ciStatus[status]?.[1] ?? status)}</>, onRemove: () => setParam('status', '') }] : []),
+              ...(crit ? [{ key: 'crit', label: <>Criticité : {criticality[crit]?.[1] ?? crit}</>, onRemove: () => setParam('criticality', '') }] : []),
+              ...(toCheck ? [{ key: 'check', label: 'À vérifier', onRemove: () => setParam('to_check', '') }] : []),
+            ]}
+            onClear={() => setSp(new URLSearchParams(), { replace: true })}
+          />
+        </div>
         <ErrorBox error={r.error} onRetry={r.reload} />
         <DataTable
           dense
           rows={r.data?.items ?? []}
           rowKey={(c) => c.id}
-          onRowClick={(c) => nav(`/cmdb/ci/${c.id}`)}
+          onRowClick={(c) => setPeek(c.id)}
+          activeKey={peek}
           sort={sort}
           onSort={(x) => { setSort(x); setPage(1) }}
           empty={r.loading ? 'Chargement…' : 'Aucun CI ne correspond.'}
@@ -142,6 +157,7 @@ export default function CMDBPage() {
         />
         {r.data && <Pager page={page} perPage={r.data.per_page} total={r.data.total} onPage={setPage} />}
       </Panel>
+      {peek && <CIPreview id={peek} onClose={() => setPeek(null)} />}
       {creating && <CIForm defaultClass={cls || undefined} onClose={() => setCreating(false)} onSaved={(id) => nav(`/cmdb/ci/${id}`)} />}
       {importing && (
         <ImportCSV

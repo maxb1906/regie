@@ -242,6 +242,9 @@ function Devices() {
   const [push, setPush] = useState<any>(null)
   const [del, setDel] = useState<any>(null)
   const r = useApi<any[]>(`/api/discovery/devices${qs({ q: dq, type, managed })}`, { interval: 30000 })
+  const inCmdb = useApi<{ device_id: string; ci_id: string; ref: string; name: string }[]>(can('cmdb.read') ? '/api/cmdb/device-cis' : null)
+  const ciOf = new Map((inCmdb.data ?? []).map((x) => [x.device_id, x]))
+  const { run, busy } = useAction()
   return (
     <Panel flush>
       <div className="panel-body toolbar">
@@ -283,6 +286,27 @@ function Devices() {
           { key: 'os_guess', label: 'Système estimé', render: (d) => <span className="small">{d.os_guess}</span> },
           { key: 'ports', label: 'Ports', render: (d) => <span className="mono small">{(d.open_ports ?? []).slice(0, 6).join(' ')}</span> },
           { key: 'agent', label: 'Agent', render: (d) => (d.machine_id ? <Badge tone="ok">Géré</Badge> : <Badge>Non</Badge>) },
+          ...(can('cmdb.read')
+            ? [
+                {
+                  key: 'cmdb',
+                  label: 'CMDB',
+                  render: (d: any) => {
+                    const c = ciOf.get(d.id)
+                    if (c) return <span onClick={(e) => e.stopPropagation()}><Link className="link mono" to={`/cmdb/ci/${c.ci_id}`} title={c.name}>{c.ref}</Link></span>
+                    if (d.machine_id) return <span className="muted small">par l’agent</span>
+                    if (!can('cmdb.write')) return <span className="muted">—</span>
+                    return (
+                      <span onClick={(e) => e.stopPropagation()}>
+                        <Button variant="ghost" icon="plus" busy={busy} onClick={() => run(() => api.post('/api/cmdb/device-cis', { device_id: d.id }), 'Équipement ajouté à la CMDB').then(inCmdb.reload)}>
+                          Ajouter à la CMDB
+                        </Button>
+                      </span>
+                    )
+                  },
+                },
+              ]
+            : []),
           { key: 'last_seen', label: 'Vu', sortable: true, render: (d) => <span className="muted">{dateTime(d.last_seen)}</span> },
           {
             key: 'actions',

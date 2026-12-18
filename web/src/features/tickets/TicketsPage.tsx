@@ -5,18 +5,29 @@ import { useApi, useDebounced } from '@/lib/hooks'
 import { ago } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable, Pager, type Sort } from '@/components/DataTable'
-import { Button, Check, ErrorBox, Notice, PageHeader, Panel, SearchBox, Select } from '@/components/ui'
+import { Button, Check, ErrorBox, FilterPills, Notice, PageHeader, Panel, SearchBox, Select } from '@/components/ui'
 import { Figure, Figures, Priority, Sla, TicketStatus, ticketType, useTicketUsers } from '@/components/itsm'
 import { NewTicket } from './NewTicket'
 import { Kanban } from './Kanban'
+import { TicketPreview } from './TicketPreview'
 
-export function TicketTable({ rows, loading, onOpen }: { rows: any[]; loading?: boolean; onOpen: (t: any) => void }) {
+const statusFilterLabel: Record<string, string> = {
+  new: 'nouveaux',
+  pending_approval: 'en approbation',
+  in_progress: 'en cours',
+  'waiting_requester,waiting_third': 'en attente',
+  done: 'terminés',
+  all: 'tous',
+}
+
+export function TicketTable({ rows, loading, onOpen, activeKey }: { rows: any[]; loading?: boolean; onOpen: (t: any) => void; activeKey?: string | null }) {
   return (
     <DataTable
       dense
       rows={rows}
       rowKey={(t) => t.id}
       onRowClick={onOpen}
+      activeKey={activeKey}
       empty={loading ? 'Chargement…' : 'Aucun ticket.'}
       columns={[
         { key: 'ref', label: 'Réf.', render: (t) => <span className="mono small">{t.ref}</span> },
@@ -51,6 +62,7 @@ export default function TicketsPage() {
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
   const [page, setPage] = useState(1)
+  const [peek, setPeek] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'priority', dir: 'asc' })
   const type = sp.get('type') ?? 'incident,request'
   const status = sp.get('status') ?? 'open'
@@ -178,10 +190,28 @@ export default function TicketsPage() {
             ]}
           />}
         </div>
+        <div className="panel-body pills-bar">
+          <FilterPills
+            items={[
+              ...(type !== 'incident,request' ? [{ key: 'type', label: <>Type : {type.split(',').map((x) => ticketType[x] ?? x).join(', ')}</>, onRemove: () => setParam('type', '') }] : []),
+              ...(status !== 'open' && !board ? [{ key: 'status', label: <>Statut : {statusFilterLabel[status] ?? status}</>, onRemove: () => setParam('status', '') }] : []),
+              ...(assignee
+                ? [{ key: 'assignee', label: <>Assigné : {assignee === 'me' ? 'moi' : assignee === 'none' ? 'personne' : ((users.data ?? []).find((u: any) => u.id === assignee)?.display_name ?? '…')}</>, onRemove: () => setParam('assignee', '') }]
+                : []),
+              ...(queue ? [{ key: 'queue', label: <>File : {(queues.data ?? []).find((x) => x.id === queue)?.name ?? '…'}</>, onRemove: () => setParam('queue_id', '') }] : []),
+              ...(breached ? [{ key: 'sla', label: 'SLA dépassé', onRemove: () => setParam('sla', '') }] : []),
+            ]}
+            onClear={() => {
+              const n = new URLSearchParams()
+              if (board) n.set('view', 'kanban')
+              setSp(n, { replace: true })
+            }}
+          />
+        </div>
         {!board && (
           <>
             <ErrorBox error={r.error} onRetry={r.reload} />
-            <TicketTable rows={r.data?.items ?? []} loading={r.loading} onOpen={(t) => nav(`/tickets/${t.id}`)} />
+            <TicketTable rows={r.data?.items ?? []} loading={r.loading} onOpen={(t) => setPeek(t.id)} activeKey={peek} />
             {r.data && <Pager page={page} perPage={r.data.per_page} total={r.data.total} onPage={setPage} />}
           </>
         )}
@@ -192,6 +222,7 @@ export default function TicketsPage() {
         ) : (
           <Notice>Le tableau couvre les incidents et les demandes ; les changements suivent leur propre circuit (CAB).</Notice>
         ))}
+      {peek && <TicketPreview id={peek} onClose={() => setPeek(null)} />}
       {creating && (
         <NewTicket
           type={creating}

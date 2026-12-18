@@ -6,7 +6,8 @@ import { ago, bytes, dateTime, osLabel } from '@/lib/format'
 import type { Machine } from '@/app/registry'
 import { useAuth } from '@/app/auth'
 import { DataTable, Pager, type Column, type Sort } from '@/components/DataTable'
-import { Button, Check, ErrorBox, Meter, Modal, OnlineDot, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
+import { Button, Check, Copyable, ErrorBox, Meter, Modal, OnlineDot, PageHeader, Panel, SearchBox, Select, useAction } from '@/components/ui'
+import { MachinePreview } from './MachinePreview'
 import { RunScriptModal } from '@/features/scripts/RunScriptModal'
 import { PowerButton } from '@/features/power/PowerModal'
 import { OEMModal } from '@/features/oemupdate/OEMGroupModal'
@@ -49,6 +50,7 @@ export default function MachinesPage() {
   const dq = useDebounced(q)
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<Sort>({ key: 'hostname', dir: 'asc' })
+  const [peek, setPeek] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [oemOpen, setOemOpen] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
@@ -103,7 +105,7 @@ export default function MachinesPage() {
     { key: 'domain', label: 'Domaine', sortable: true, render: (m) => m.domain ?? none },
     { key: 'manufacturer', label: 'Fabricant', sortable: true, render: (m) => m.manufacturer ?? none },
     { key: 'model', label: 'Modèle', sortable: true, render: (m) => m.model || none },
-    { key: 'serial', label: 'Numéro de série', sortable: true, render: (m) => (m.serial ? <span className="mono">{m.serial}</span> : none) },
+    { key: 'serial', label: 'Numéro de série', sortable: true, render: (m) => (m.serial ? <Copyable text={m.serial} /> : none) },
     { key: 'virtual', label: 'Type', sortable: true, render: (m) => (m.is_virtual == null ? none : m.is_virtual ? 'Virtuelle' : 'Physique') },
     { key: 'cpu_model', label: 'Processeur', sortable: true, render: (m) => m.cpu_model ?? none },
     { key: 'memory', label: 'Mémoire installée', sortable: true, align: 'right', render: (m) => (m.memory_bytes ? bytes(m.memory_bytes) : none) },
@@ -111,7 +113,7 @@ export default function MachinesPage() {
     { key: 'boot_time', label: 'Démarrée le', sortable: true, render: (m) => (m.boot_time ? dateTime(m.boot_time) : none) },
     { key: 'agent_version', label: 'Version de l’agent', sortable: true, render: (m) => <span className="mono">{m.agent_version || '—'}</span> },
     { key: 'enrolled_at', label: 'Enrôlée le', sortable: true, render: (m) => dateTime(m.enrolled_at) },
-    { key: 'ip', label: 'Adresse IP', sortable: true, render: (m) => <span className="mono">{m.ip || '—'}</span> },
+    { key: 'ip', label: 'Adresse IP', sortable: true, render: (m) => (m.ip ? <Copyable text={m.ip} /> : '—') },
     { key: 'user', label: 'Utilisateur', sortable: true, render: (m) => m.logged_user || <span className="muted">—</span> },
     { key: 'cpu', label: 'CPU', sortable: true, render: (m) => (m.online ? <Meter value={m.cpu_pct} /> : <span className="muted">—</span>) },
     { key: 'mem', label: 'Mémoire utilisée', sortable: true, render: (m) => (m.online ? <Meter value={m.mem_pct} /> : <span className="muted">—</span>) },
@@ -227,7 +229,8 @@ export default function MachinesPage() {
           rows={list.data?.items ?? []}
           columns={cols}
           rowKey={(m) => m.id}
-          onRowClick={(m) => navigate(`/machines/${m.id}`)}
+          onRowClick={(m) => setPeek(m.id)}
+          activeKey={peek}
           sort={sort}
           onSort={(s) => {
             setSort(s)
@@ -248,6 +251,7 @@ export default function MachinesPage() {
           onClose={() => setColsOpen(false)}
         />
       )}
+      {peek && <MachinePreview id={peek} onClose={() => setPeek(null)} />}
       {oemOpen && <OEMModal targets={{ machine_ids: ids }} title={`${ids.length} machine(s)`} onClose={() => setOemOpen(false)} />}
       {runOpen && <RunScriptModal targets={{ machine_ids: ids }} onClose={() => setRunOpen(false)} />}
     </div>

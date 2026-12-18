@@ -334,7 +334,7 @@ function Settings() {
               {(channels.data ?? []).length === 0 && <span className="muted small">Aucun canal d’alerte configuré.</span>}
             </div>
           </Field>
-          <Check label="Créer un CI pour les équipements découverts de type inconnu" checked={!!s.sync_unknown_devices} onChange={(x) => admin && setV({ ...s, sync_unknown_devices: x })} />
+          <p className="muted small">La CMDB ne contient que les machines du parc (avec agent) et les éléments ajoutés à la main ; un équipement découvert s’y ajoute depuis <Link className="link" to="/discovery">Découverte réseau</Link>.</p>
           {admin && (
             <div>
               <Button variant="primary" busy={busy} disabled={!v} onClick={() => run(() => api.put('/api/cmdb/settings', s), 'Réglages enregistrés').then(() => { setV(null); r.reload() })}>
