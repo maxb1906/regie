@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
@@ -422,4 +423,37 @@ func (f *feature) ruleRuns(ctx context.Context, ticketID string) []map[string]an
 		}
 	}
 	return out
+}
+
+// runJournal : exécutions récentes d'une règle (ou de toutes), sur les tickets visibles.
+func (f *feature) runJournal(w http.ResponseWriter, r *http.Request) {
+	ctx, q := r.Context(), r.URL.Query()
+	args := []any{q.Get("rule"), q.Get("source"), q.Get("errors") == "1"}
+	rows, err := f.d.DB.Query(ctx, `SELECT r.id, t.id::text, t.ref, t.title, r.source, r.rule_key, r.rule_label, r.event, r.actions, r.error, r.run_as, r.created_at
+		FROM ticket_rule_runs r JOIN tickets t ON t.id=r.ticket_id
+		WHERE ($1='' OR r.rule_key=$1) AND ($2='' OR r.source=$2) AND (NOT $3 OR r.error<>'') AND `+scopeSQL(rbac.From(ctx), &args)+`
+		ORDER BY r.created_at DESC, r.id DESC LIMIT 200`, args...)
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var id int64
+		var ticket, ref, title, source, key, label, event, msg, as string
+		var acts json.RawMessage
+		var ts time.Time
+		if err := rows.Scan(&id, &ticket, &ref, &title, &source, &key, &label, &event, &acts, &msg, &as, &ts); err != nil {
+			core.Fail(w, r, err)
+			return
+		}
+		out = append(out, map[string]any{"id": id, "ticket_id": ticket, "ref": ref, "title": title, "source": source, "key": key, "label": label,
+			"event": event, "actions": acts, "error": msg, "run_as": as, "ts": ts})
+	}
+	if err := rows.Err(); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	core.OK(w, out)
 }

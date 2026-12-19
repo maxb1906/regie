@@ -21,7 +21,8 @@ interface AuthCtx {
   state: AuthState
   refresh: () => Promise<void>
   logout: () => Promise<void>
-  can: (perm?: string) => boolean
+  /** Une liste vaut pour « l’une de ces permissions ». */
+  can: (perm?: string | string[]) => boolean
   user: User | null
 }
 
@@ -61,9 +62,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthCtx>(() => {
     const user = state.status === 'ready' ? state.user : null
-    const can = (perm?: string) => {
+    const can = (perm?: string | string[]): boolean => {
       if (!perm) return true
       if (!user) return false
+      if (Array.isArray(perm)) return perm.some((p) => can(p))
       return user.permissions.includes('*') || user.permissions.includes(perm)
     }
     return { state, refresh, logout, can, user }

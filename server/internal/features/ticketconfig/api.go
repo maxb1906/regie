@@ -46,7 +46,8 @@ func register(r chi.Router, d *deps.Deps) {
 
 	r.With(rbac.RequireAny(append([]string{"tickets.read"}, Perms...)...)).Get("/api/ticket-config", s.runtime)
 	r.Group(func(r chi.Router) {
-		r.Use(rbac.RequireAny(Perms...))
+		// Administrateur : lecture seule sans droit tickets.config.* ; chaque écriture contrôle le sien.
+		r.Use(rbac.RequireAny(append([]string{"settings.admin"}, Perms...)...))
 		r.Get("/api/ticket-config/docs", s.list)
 		r.Get("/api/ticket-config/docs/{domain}/{key}", s.doc)
 		r.Put("/api/ticket-config/docs/{domain}/{key}", s.save)
@@ -60,6 +61,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.With(rbac.Require(PermPublish)).Post("/api/ticket-config/publish", s.publish)
 		r.Get("/api/ticket-config/usage", s.usageAll)
 		r.Get("/api/ticket-config/refs", s.refsAPI)
+		r.Get("/api/ticket-config/model", s.model)
 		r.Get("/api/ticket-config/export", s.export)
 		r.Post("/api/ticket-config/import/preview", s.importPreview)
 		r.Post("/api/ticket-config/import", s.importApply)
@@ -706,6 +708,26 @@ func (s *Service) usageAll(w http.ResponseWriter, r *http.Request) {
 }
 
 // refsAPI : noms proposés dans les sélecteurs des écrans de configuration.
+// model : tous les documents, brouillons compris. L'éditeur y trouve les
+// éléments qu'un document peut citer, même s'ils ne sont pas encore publiés.
+func (s *Service) model(w http.ResponseWriter, r *http.Request) {
+	items, err := s.drafts(r.Context())
+	if err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	c := s.Overlay(items)
+	out := map[string]any{}
+	for _, d := range Domains {
+		if d.Name == DomWorkflow {
+			out[d.Name] = c.Workflows
+		} else {
+			out[d.Name] = c.Get(d.Name, "")
+		}
+	}
+	core.OK(w, out)
+}
+
 func (s *Service) refsAPI(w http.ResponseWriter, r *http.Request) {
 	refs, err := s.refs(r.Context())
 	if err != nil {

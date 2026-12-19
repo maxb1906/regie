@@ -3231,3 +3231,44 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------- Ticketing configurable (1.6) ---------- */
+.badge-custom {
+  color: color-mix(in srgb, var(--badge) 72%, var(--text));
+  background: color-mix(in srgb, var(--badge) 14%, transparent);
+  border-color: color-mix(in srgb, var(--badge) 35%, transparent);
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.field-group-title {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.field-group-title-wrap {
+  grid-column: 1 / -1;
+}
+.field-group-title-wrap p {
+  margin: 2px 0 0;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 14px;
+}
+.field-grid > .field-wide {
+  grid-column: 1 / -1;
+}
+@media (max-width: 760px) {
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

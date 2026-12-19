@@ -23,7 +23,7 @@ export interface FeatureRoute {
   /** Chemin relatif à la racine, ex. "scripts" ou "scripts/:id". */
   path: string
   component: Page
-  perm?: string
+  perm?: string | string[]
 }
 
 export interface NavItem {
@@ -31,7 +31,7 @@ export interface NavItem {
   label: string
   module: Module
   icon: IconName
-  perm?: string
+  perm?: string | string[]
   order?: number
 }
 

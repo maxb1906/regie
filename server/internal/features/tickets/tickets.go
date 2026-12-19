@@ -113,6 +113,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Get("/api/changes/settings", f.getCABSettings)
 		r.Get("/api/changes/{id}/conflicts", f.conflicts)
 		r.Get("/api/ticket-users", f.users)
+		r.Get("/api/ticket-rule-runs", f.runJournal)
 		r.Post("/api/tickets/{id}/approvals/decision", f.decide)
 	})
 	r.Group(func(r chi.Router) {

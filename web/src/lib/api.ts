@@ -3,10 +3,13 @@
 export class ApiError extends Error {
   status: number
   code: string
-  constructor(status: number, code: string, message: string) {
+  /** Corps complet de la réponse (problèmes de validation, par exemple). */
+  body?: any
+  constructor(status: number, code: string, message: string, body?: any) {
     super(message)
     this.status = status
     this.code = code
+    this.body = body
   }
 }
 
@@ -38,7 +41,7 @@ async function parse(res: Response) {
   if (!res.ok) {
     const e = body?.error
     if (res.status === 401) unauthorizedListeners.forEach((fn) => fn())
-    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? (typeof body === 'string' && body ? body : `Erreur ${res.status}`))
+    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? (typeof body === 'string' && body ? body : `Erreur ${res.status}`), body)
   }
   return body
 }
@@ -55,9 +58,12 @@ export async function request<T = any>(method: string, url: string, body?: unkno
   }
   const res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', ...init })
   const out = await parse(res)
-  if (method !== 'GET' && method !== 'HEAD') emitChange(topicOf(url))
+  if (method !== 'GET' && method !== 'HEAD' && !readOnly.test(url)) emitChange(topicOf(url))
   return out
 }
+
+/** Appels qui calculent sans rien enregistrer : ils n’annoncent aucun changement. */
+const readOnly = /\/ticket-config\/(check|simulate|import\/preview)$/
 
 export const api = {
   get: <T = any>(url: string) => request<T>('GET', url),
