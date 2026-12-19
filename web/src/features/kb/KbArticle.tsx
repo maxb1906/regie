@@ -119,7 +119,7 @@ export default function KbArticle() {
                       {t.ref}
                     </Link>
                     <span>{t.title}</span>
-                    <TicketStatus s={t.status} />
+                    <TicketStatus s={t.status} t={t} />
                   </li>
                 ))}
               </ul>

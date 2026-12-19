@@ -3,23 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, upload } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { bytes, dateTime } from '@/lib/format'
-import { Badge, Button, Check, Empty, ErrorBox, Field, Input, Loading, Panel, Select, Textarea, useAction, type Tone } from '@/components/ui'
+import { ColorBadge } from '@/components/itsm'
+import { blank, CustomFields, layoutFields, type CustomField, type FieldSection } from '@/components/fields'
+import { Button, Check, Empty, ErrorBox, Field, Input, Loading, Panel, Select, Textarea, useAction } from '@/components/ui'
 import type { PortalMe } from './PortalApp'
 import { KbSuggestions } from './Kb'
 
-const statusTone: Record<string, Tone> = {
-  new: 'info',
-  pending_approval: 'warn',
-  in_progress: 'info',
-  waiting_requester: 'warn',
-  waiting_third: 'muted',
-  resolved: 'ok',
-  closed: 'muted',
-  rejected: 'bad',
-}
-
 export function Status({ t }: { t: any }) {
-  return <Badge tone={statusTone[t.status] ?? 'muted'}>{t.status_label ?? t.status}</Badge>
+  return <ColorBadge color={t.status_color}>{t.status_label ?? t.status}</ColorBadge>
 }
 
 function TicketCards({ items, empty }: { items: any[]; empty: string }) {
@@ -35,8 +26,8 @@ function TicketCards({ items, empty }: { items: any[]; empty: string }) {
             </span>
             <strong>{t.title}</strong>
             <span className="muted small">
-              {t.type === 'request' ? 'Demande' : 'Incident'} · mis à jour le {dateTime(t.updated_at)}
-              {t.status === 'waiting_requester' && ' · une réponse de votre part est attendue'}
+              {t.type_label} · mis à jour le {dateTime(t.updated_at)}
+              {t.needs_reply && ' · une réponse de votre part est attendue'}
             </span>
           </Link>
         </li>
@@ -47,7 +38,7 @@ function TicketCards({ items, empty }: { items: any[]; empty: string }) {
 
 export function Home({ me }: { me: PortalMe }) {
   const r = useApi<any[]>('/api/portal/tickets')
-  const waiting = (r.data ?? []).filter((t) => t.status === 'waiting_requester' || t.status === 'resolved')
+  const waiting = (r.data ?? []).filter((t) => t.needs_reply || t.status_category === 'resolved')
   return (
     <div className="stack">
       <section className="portal-hero">
@@ -93,22 +84,60 @@ export function TicketList() {
   )
 }
 
-const impacts = [
-  { value: '3', label: 'Moi seul' },
-  { value: '2', label: 'Mon équipe ou plusieurs personnes' },
-  { value: '1', label: 'Toute l’organisation ou un service essentiel' },
-]
-const urgencies = [
-  { value: '3', label: 'Je peux travailler autrement' },
-  { value: '2', label: 'Mon travail est ralenti' },
-  { value: '1', label: 'Je ne peux plus travailler' },
-]
+type Level = { value: number; label: string }
+interface PortalForm {
+  types: { key: string; label: string; description: string }[]
+  default_type: string
+  impacts: Level[]
+  urgencies: Level[]
+  categories: { key: string; label: string; parent: string; types: string[] }[]
+  fields: CustomField[]
+  sections: FieldSection[]
+}
+
+/** Catégories proposées, avec le chemin de leurs parents visibles. */
+function tree(cats: PortalForm['categories']) {
+  const name = (k: string, depth = 0): string => {
+    const x = cats.find((y) => y.key === k)
+    if (!x) return ''
+    const up = depth < 10 && x.parent ? name(x.parent, depth + 1) : ''
+    return up ? `${up} › ${x.label}` : x.label
+  }
+  return cats.map((x) => ({ value: x.key, label: name(x.key) }))
+}
 
 export function NewIncident() {
   const nav = useNavigate()
   const cis = useApi<any[]>('/api/portal/cis')
-  const [v, setV] = useState({ title: '', description: '', ci_id: '', impact: '3', urgency: '3' })
+  const form = useApi<PortalForm>('/api/portal/ticket-form')
+  const [v, setV] = useState({ title: '', description: '', ci_id: '', impact: '', urgency: '', type: '', category: '' })
+  const [custom, setCustom] = useState<Record<string, any>>({})
   const { run, busy } = useAction()
+  if (form.loading && !form.data) return <Loading />
+  if (!form.data) return <ErrorBox error={form.error} onRetry={form.reload} />
+  const c = form.data
+  const last = (l: Level[]) => String(l[l.length - 1]?.value ?? '')
+  const impact = v.impact || last(c.impacts)
+  const urgency = v.urgency || last(c.urgencies)
+  const type = c.types.find((t) => t.key === (v.type || c.default_type))?.key ?? c.default_type
+  const cats = c.categories.filter((x) => !x.types.length || x.types.includes(type))
+  const category = cats.some((x) => x.key === v.category) ? v.category : ''
+  const path: string[] = []
+  for (let k: string | undefined = category; k && !path.includes(k); k = c.categories.find((x) => x.key === k)?.parent) path.push(k)
+  const facts: Record<string, any> = { type, category: path, impact: Number(impact), urgency: Number(urgency), title: v.title, description: v.description, text: `${v.title}\n${v.description}`, source: 'portal' }
+  for (const x of c.fields) facts[`cf.${x.key}`] = custom[x.key] ?? x.default
+  const groups = layoutFields(c, type, path, facts)
+  const fields = groups.flatMap((g) => g.fields)
+  const missing = fields.some((x) => x.required && x.type !== 'bool' && blank(custom[x.key] ?? x.default))
+  const send = () =>
+    run(
+      () =>
+        api.post('/api/portal/tickets', {
+          title: v.title, description: v.description, ci_id: v.ci_id, impact: Number(impact), urgency: Number(urgency), type, category,
+          custom: Object.fromEntries(fields.map((x) => [x.key, custom[x.key] ?? x.default]).filter(([, x]) => !blank(x))),
+        }),
+      'Votre demande est enregistrée',
+    ).then((t: any) => t && nav(`/tickets/${t.id}`))
   return (
     <div className="stack portal-narrow">
       <h1 className="portal-h1">Signaler un problème</h1>
@@ -117,28 +146,44 @@ export function NewIncident() {
           className="stack"
           onSubmit={(e) => {
             e.preventDefault()
-            run(() => api.post('/api/portal/tickets', { ...v, impact: Number(v.impact), urgency: Number(v.urgency) }), 'Votre demande est enregistrée').then((t: any) => t && nav(`/tickets/${t.id}`))
+            send()
           }}
         >
+          {c.types.length > 1 && (
+            <Field label="De quoi s’agit-il ?">
+              <Select value={type} onChange={(e) => setV({ ...v, type: e.target.value })} options={c.types.map((t) => ({ value: t.key, label: t.description ? `${t.label} — ${t.description}` : t.label }))} />
+            </Field>
+          )}
           <Field label="En quelques mots, que se passe-t-il ?">
             <Input value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} maxLength={200} required autoFocus placeholder="Ex. : l’imprimante du 2e étage n’imprime plus" />
           </Field>
           <Field label="Détails" hint="Message d’erreur, depuis quand, ce que vous avez essayé…">
             <Textarea rows={6} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
           </Field>
+          {cats.length > 0 && (
+            <Field label="Sujet">
+              <Select value={category} onChange={(e) => setV({ ...v, category: e.target.value })} options={[{ value: '', label: 'Je ne sais pas' }, ...tree(cats)]} />
+            </Field>
+          )}
+          <CustomFields
+            groups={groups}
+            values={custom}
+            onChange={(k, x) => setCustom((o) => ({ ...o, [k]: x }))}
+            extra={{ ci: (x, set) => <Select value={x ?? ''} onChange={(e) => set(e.target.value)} options={[{ value: '', label: '—' }, ...(cis.data ?? []).map((i) => ({ value: i.id, label: i.name }))]} /> }}
+          />
           <Field label="Équipement concerné">
             <Select value={v.ci_id} onChange={(e) => setV({ ...v, ci_id: e.target.value })} options={[{ value: '', label: 'Je ne sais pas / autre' }, ...(cis.data ?? []).map((c) => ({ value: c.id, label: `${c.name} (${c.class_label})` }))]} />
           </Field>
           <div className="form-grid">
             <Field label="Qui est touché ?">
-              <Select value={v.impact} onChange={(e) => setV({ ...v, impact: e.target.value })} options={impacts} />
+              <Select value={impact} onChange={(e) => setV({ ...v, impact: e.target.value })} options={c.impacts.map((l) => ({ value: String(l.value), label: l.label }))} />
             </Field>
             <Field label="Est-ce bloquant ?">
-              <Select value={v.urgency} onChange={(e) => setV({ ...v, urgency: e.target.value })} options={urgencies} />
+              <Select value={urgency} onChange={(e) => setV({ ...v, urgency: e.target.value })} options={c.urgencies.map((l) => ({ value: String(l.value), label: l.label }))} />
             </Field>
           </div>
           <div className="row">
-            <Button variant="primary" type="submit" busy={busy} disabled={!v.title.trim()}>
+            <Button variant="primary" type="submit" busy={busy} disabled={!v.title.trim() || missing}>
               Envoyer
             </Button>
             <Link className="link" to="/">
@@ -173,7 +218,13 @@ export function TicketView() {
   if (r.error) return <ErrorBox error={r.error} />
   if (!r.data) return <Empty title="Demande introuvable" />
   const { ticket: t, comments, attachments, cis } = r.data
-  const open = !['closed', 'rejected'].includes(t.status)
+  const fields: { label: string; value: string }[] = r.data.fields ?? []
+  // La confirmation d'un ticket résolu a son propre bandeau.
+  const moves: any[] = (r.data.transitions ?? []).filter((c: any) => c.allowed)
+  const close = moves.find((c) => c.category === 'closed')
+  const others = moves.filter((c) => t.status_category !== 'resolved' || c !== close)
+  const move = (c: any) => run(() => api.post(`/api/portal/tickets/${t.id}/transition`, { transition: c.key }), 'C’est noté').then(r.reload)
+  const open = t.status_category !== 'closed'
   const attach = (f: File) => {
     const fd = new FormData()
     fd.append('file', f)
@@ -192,25 +243,49 @@ export function TicketView() {
         <span className="mono muted">{t.ref}</span> <Status t={t} />
         <h1 className="portal-h1">{t.title}</h1>
         <p className="muted small">
-          {t.type === 'request' ? `Demande${t.catalog_item_name ? ` « ${t.catalog_item_name} »` : ''}` : 'Incident'} ouverte le {dateTime(t.created_at)}
+          {t.type_label}
+          {t.catalog_item_name && ` « ${t.catalog_item_name} »`} · ouvert le {dateTime(t.created_at)}
           {t.assignee_name && ` · suivie par ${t.assignee_name}`}
         </p>
       </div>
-      {t.status === 'pending_approval' && <div className="alert alert-info">Votre demande attend l’accord d’un responsable avant d’être traitée.</div>}
-      {t.status === 'resolved' && (
+      {t.status_purpose === 'approval' && <div className="alert alert-info">Votre demande attend l’accord d’un responsable avant d’être traitée.</div>}
+      {others.length > 0 && (
+        <div className="row">
+          {others.map((c) => (
+            <Button key={c.key} busy={busy} onClick={() => move(c)}>
+              {c.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {t.status_category === 'resolved' && (
         <div className="alert alert-ok">
           <span>
             Le support considère cette demande comme résolue{t.resolution ? ` : ${t.resolution}` : '.'} Si le problème persiste, répondez ci-dessous pour la rouvrir.
           </span>
-          <Button busy={busy} onClick={() => run(() => api.post(`/api/portal/tickets/${t.id}/close`), 'Merci, la demande est close').then(r.reload)}>
-            Confirmer et clore
-          </Button>
+          {close && (
+            <Button busy={busy} onClick={() => run(() => api.post(`/api/portal/tickets/${t.id}/transition`, { transition: close.key }), 'Merci, la demande est close').then(r.reload)}>
+              {close.key === 'confirm' ? 'Confirmer et clore' : close.label}
+            </Button>
+          )}
         </div>
       )}
       {t.description && (
         <Panel title="Description">
           <p style={{ whiteSpace: 'pre-wrap' }}>{t.description}</p>
           {cis.length > 0 && <p className="muted small">Équipement : {cis.map((c: any) => c.name).join(', ')}</p>}
+        </Panel>
+      )}
+      {fields.length > 0 && (
+        <Panel title="Informations complémentaires">
+          <dl className="kv">
+            {fields.map((x) => (
+              <div key={x.label} className="kv-row">
+                <dt>{x.label}</dt>
+                <dd>{x.value}</dd>
+              </div>
+            ))}
+          </dl>
         </Panel>
       )}
       <Panel title="Échanges">

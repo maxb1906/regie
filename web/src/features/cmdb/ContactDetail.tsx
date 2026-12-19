@@ -6,7 +6,7 @@ import { ago, dateTime } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Confirm, CopyText, ErrorBox, KV, Loading, Modal, Notice, PageHeader, Panel, useAction } from '@/components/ui'
-import { CILink, CIStatus, downloadFile, Priority, TicketStatus, ticketType } from '@/components/itsm'
+import { CILink, CIStatus, downloadFile, Priority, TicketStatus, TicketType } from '@/components/itsm'
 import { ContactForm } from './ContactsPage'
 
 function PortalAccount({ contact }: { contact: any }) {
@@ -163,10 +163,10 @@ export default function ContactDetail() {
           empty="Aucun ticket."
           columns={[
             { key: 'ref', label: 'Réf.', render: (t: any) => <span className="mono small">{t.ref}</span> },
-            { key: 'type', label: 'Type', render: (t: any) => ticketType[t.type] },
+            { key: 'type', label: 'Type', render: (t: any) => <TicketType t={t} /> },
             { key: 'title', label: 'Titre' },
-            { key: 'priority', label: 'Priorité', render: (t: any) => <Priority p={t.priority} /> },
-            { key: 'status', label: 'Statut', render: (t: any) => <TicketStatus s={t.status} /> },
+            { key: 'priority', label: 'Priorité', render: (t: any) => <Priority p={t.priority} t={t} /> },
+            { key: 'status', label: 'Statut', render: (t: any) => <TicketStatus s={t.status} t={t} /> },
             { key: 'created_at', label: 'Créé', render: (t: any) => <span className="small">{dateTime(t.created_at)}</span> },
           ]}
         />

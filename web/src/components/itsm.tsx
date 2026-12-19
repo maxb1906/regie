@@ -2,10 +2,11 @@
 // topologie, politique de mise à jour).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { api, qs } from '@/lib/api'
+import { api, onChange, qs } from '@/lib/api'
 import { useApi, useDebounced } from '@/lib/hooks'
 import { Badge, type Tone } from './ui'
 import { Icon } from './Icon'
+import type { CustomField, FieldSection } from './fields'
 
 // ---------- Chiffres clés ----------
 
@@ -202,35 +203,164 @@ export function ContactPicker({ value, onChange, placeholder = 'Chercher un cont
 }
 
 // ---------- Tickets ----------
+// 1.6 : types, statuts, priorités, niveaux et listes viennent de la configuration.
 
-export const ticketType: Record<string, string> = { incident: 'Incident', request: 'Demande', change: 'Changement' }
-
-export const ticketStatus: Record<string, [Tone, string]> = {
-  new: ['info', 'Nouveau'],
-  pending_approval: ['warn', 'En attente d’approbation'],
-  in_progress: ['info', 'En cours'],
-  waiting_requester: ['muted', 'Attente demandeur'],
-  waiting_third: ['muted', 'Attente tiers'],
-  resolved: ['ok', 'Résolu'],
-  closed: ['muted', 'Clos'],
-  rejected: ['bad', 'Refusé'],
-  draft: ['muted', 'Brouillon'],
-  assessment: ['warn', 'Évaluation CAB'],
-  approved: ['ok', 'Approuvé'],
-  review: ['info', 'Revue'],
-  cancelled: ['muted', 'Annulé'],
+export interface RuntimeItem { key: string; label: string; archived?: boolean; color?: string }
+export interface RuntimeStatus { key: string; label: string; public: string; category: string; purpose: string; color: string; kanban: string; initial: boolean; final: boolean }
+export interface TicketConfig {
+  types: (RuntimeItem & { plural?: string; description?: string; icon?: string; workflow?: string; variants?: { key: string; label: string; description?: string; color?: string; workflow: string; template_only?: boolean }[]; default_variant?: string; active: boolean; portal?: boolean; planned?: boolean })[]
+  integrations: Record<string, string>
+  workflows: Record<string, { label: string; version: number; statuses: RuntimeStatus[] }>
+  impacts: { value: number; label: string; help?: string; archived?: boolean }[]
+  urgencies: { value: number; label: string; help?: string; archived?: boolean }[]
+  default_impact: number
+  default_urgency: number
+  priorities: (RuntimeItem & { short: string })[]
+  matrix: Record<string, string>
+  matrix_by_type: Record<string, Record<string, string>>
+  queues: { id: string; key: string; label: string; description: string; types: string[]; archived: boolean }[]
+  default_queue: string
+  categories: (RuntimeItem & { parent?: string; types?: string[]; articles?: string[]; portal?: boolean; public?: string })[]
+  fields: CustomField[]
+  sections: FieldSection[]
+  tags: RuntimeItem[]
+  closure_codes: RuntimeItem[]
+  sources: RuntimeItem[]
+  hold_reasons: RuntimeItem[]
+  reject_reasons: RuntimeItem[]
+  kanban: { mode: string; workflow?: string }
+  change: { window_start: string; window_minutes: number }
+  canned: { key: string; label: string; body: string; internal?: boolean; types?: string[]; archived?: boolean }[]
+  warn_pct: number
+  counters: RuntimeItem[]
+  facts: { key: string; label: string }[]
+  status_categories: string[]
 }
 
-export function TicketStatus({ s }: { s: string }) {
-  const [tone, label] = ticketStatus[s] ?? ['muted', s]
-  return <Badge tone={tone}>{label}</Badge>
+let cfgCache: TicketConfig | null = null
+let cfgLoad: Promise<void> | null = null
+const cfgListeners = new Set<() => void>()
+function loadConfig() {
+  cfgLoad ??= api
+    .get<TicketConfig>('/api/ticket-config')
+    .then((c) => {
+      cfgCache = c
+      cfgListeners.forEach((fn) => fn())
+    })
+    .catch(() => {}) // sans droit de lecture, les libellés joints aux tickets suffisent
+    .finally(() => {
+      cfgLoad = null
+    })
+  return cfgLoad
+}
+onChange((topic) => {
+  // Une publication change les libellés affichés partout.
+  if (topic === 'ticket-config' && cfgListeners.size) loadConfig()
+})
+
+/** Configuration en service du ticketing, partagée par tous les écrans. */
+export function useTicketConfig(): TicketConfig | null {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const fn = () => tick((n) => n + 1)
+    cfgListeners.add(fn)
+    if (!cfgCache) loadConfig()
+    return () => {
+      cfgListeners.delete(fn)
+    }
+  }, [])
+  return cfgCache
 }
 
-export const priorityLabel: Record<number, string> = { 1: 'P1 critique', 2: 'P2 haute', 3: 'P3 normale', 4: 'P4 basse' }
+const tones = new Set(['ok', 'warn', 'bad', 'info', 'muted'])
 
-export function Priority({ p }: { p: number }) {
-  const tone: Tone = p === 1 ? 'bad' : p === 2 ? 'warn' : p === 3 ? 'info' : 'muted'
-  return <Badge tone={tone}>P{p}</Badge>
+/** Pastille dans une couleur de la configuration : nom sémantique ou #rrggbb. */
+export function ColorBadge({ color, children }: { color?: string; children: ReactNode }) {
+  if (!color || tones.has(color)) return <Badge tone={(color as Tone) || 'muted'}>{children}</Badge>
+  return (
+    <span className="badge badge-custom" style={{ ['--badge' as any]: color }}>
+      {children}
+    </span>
+  )
+}
+
+/** Valeur CSS d'une couleur de la configuration. */
+export function cssColor(color?: string) {
+  if (!color || color === 'muted') return 'var(--neutral)'
+  return tones.has(color) ? `var(--${color})` : color
+}
+
+export function typeLabel(cfg: TicketConfig | null, t: { type: string; type_label?: string }) {
+  return t.type_label || cfg?.types.find((x) => x.key === t.type)?.label || t.type
+}
+
+export function TicketType({ t }: { t: { type: string; type_label?: string } }) {
+  return <>{typeLabel(useTicketConfig(), t)}</>
+}
+
+/** Libellé et couleur d'un statut : ceux du ticket, sinon ceux d'un workflow en service. */
+export function TicketStatus({ s, t }: { s: string; t?: { status_label?: string; status_color?: string; workflow_key?: string } }) {
+  const cfg = useTicketConfig()
+  if (t?.status_label) return <ColorBadge color={t.status_color}>{t.status_label}</ColorBadge>
+  const flows = cfg ? [...(t?.workflow_key && cfg.workflows[t.workflow_key] ? [cfg.workflows[t.workflow_key]] : []), ...Object.values(cfg.workflows)] : []
+  for (const w of flows) {
+    const st = w.statuses.find((x) => x.key === s)
+    if (st) return <ColorBadge color={st.color}>{st.label}</ColorBadge>
+  }
+  return <Badge>{s}</Badge>
+}
+
+/** Priorité d'un ticket (abréviation) ; p est son rang, 1 = la plus haute. */
+export function Priority({ p, t }: { p: number; t?: { priority_short?: string; priority_label?: string; priority_color?: string; priority_forced?: boolean } }) {
+  const cfg = useTicketConfig()
+  const l = cfg?.priorities.filter((x) => !x.archived)[p - 1]
+  return (
+    <span title={t?.priority_label || l?.label}>
+      <ColorBadge color={t?.priority_color ?? l?.color}>
+        {t?.priority_short || l?.short || `P${p}`}
+        {t?.priority_forced && ' ⚑'}
+      </ColorBadge>
+    </span>
+  )
+}
+
+/** Priorité calculée par la matrice, celle du type d'abord. */
+export function matrixPriority(cfg: TicketConfig | null, type: string, impact: number, urgency: number) {
+  if (!cfg) return undefined
+  const cell = `${impact}:${urgency}`
+  const live = (k?: string) => cfg.priorities.find((x) => x.key === k && !x.archived)
+  return live(cfg.matrix_by_type[type]?.[cell]) ?? live(cfg.matrix[cell])
+}
+
+export const levelOptions = (l: { value: number; label: string; help?: string; archived?: boolean }[] | undefined, cur?: number) =>
+  (l ?? []).filter((x) => !x.archived || x.value === cur).map((x) => ({ value: String(x.value), label: x.help ? `${x.label} — ${x.help}` : x.label }))
+
+export const itemOptions = (l: RuntimeItem[] | undefined, cur?: string, none = '—') => [
+  { value: '', label: none },
+  ...(l ?? []).filter((x) => !x.archived || x.key === cur).map((x) => ({ value: x.key, label: x.label })),
+]
+
+/** Catégories proposées pour un type, dans l'ordre de l'arbre et avec leur chemin. */
+export function categoryOptions(cfg: TicketConfig | null, type?: string, cur?: string) {
+  const all = cfg?.categories ?? []
+  const out: { value: string; label: string }[] = [{ value: '', label: '—' }]
+  const walk = (parent: string, path: string[], seen: string[]) => {
+    for (const c of all.filter((x) => (x.parent ?? '') === parent && !seen.includes(x.key))) {
+      const p = [...path, c.label]
+      const ok = (!c.archived && (!type || !c.types?.length || c.types.includes(type))) || c.key === cur
+      if (ok) out.push({ value: c.key, label: p.join(' › ') })
+      walk(c.key, p, [...seen, c.key])
+    }
+  }
+  walk('', [], [])
+  return out
+}
+
+/** Catégorie et ses parents : une condition sur un parent vaut pour ses enfants. */
+export function categoryPath(cats: { key: string; parent?: string }[], key: string): string[] {
+  const out: string[] = []
+  for (let k: string | undefined = key; k && !out.includes(k); k = cats.find((x) => x.key === k)?.parent) out.push(k)
+  return out
 }
 
 const slaTone: Record<string, [Tone, string]> = {
@@ -251,25 +381,21 @@ export function Sla({ s, due }: { s: string; due?: string | null }) {
   )
 }
 
-export const changeType: Record<string, [Tone, string]> = {
-  standard: ['ok', 'Standard'],
-  normal: ['info', 'Normal'],
-  emergency: ['bad', 'Urgent'],
+/** Variante d'un type (changement standard, normal, urgent…). */
+export function Variant({ t }: { t: { type: string; change_type?: string; variant_label?: string } }) {
+  const cfg = useTicketConfig()
+  if (!t.change_type) return null
+  const v = cfg?.types.find((x) => x.key === t.type)?.variants?.find((x) => x.key === t.change_type)
+  return <ColorBadge color={v?.color}>{t.variant_label || v?.label || t.change_type}</ColorBadge>
 }
 
 export const riskLabel: Record<string, string> = { low: 'Faible', medium: 'Moyen', high: 'Élevé' }
 
-export const impactOptions = [
-  { value: '1', label: 'Élevé — plusieurs services ou tout le monde' },
-  { value: '2', label: 'Moyen — une équipe' },
-  { value: '3', label: 'Faible — une personne' },
-]
-
-export const urgencyOptions = [
-  { value: '1', label: 'Élevée — travail bloqué' },
-  { value: '2', label: 'Moyenne — travail gêné' },
-  { value: '3', label: 'Faible — contournement possible' },
-]
+/** Champs du ticket exigés par une transition ou lisibles dans une condition. */
+export function factLabel(cfg: TicketConfig | null, key: string) {
+  if (key.startsWith('cf.')) return cfg?.fields.find((x) => `cf.${x.key}` === key)?.label ?? key.slice(3)
+  return cfg?.facts.find((x) => x.key === key)?.label ?? key
+}
 
 export function TicketLink({ id, ref: r, title }: { id: string; ref: string; title?: string }) {
   return (

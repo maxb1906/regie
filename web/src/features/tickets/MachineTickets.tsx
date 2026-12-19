@@ -12,7 +12,7 @@ export default function MachineTickets({ machine }: { machine: Machine }) {
   const { can } = useAuth()
   const nav = useNavigate()
   const [creating, setCreating] = useState(false)
-  const r = useApi<any>(`/api/tickets${qs({ machine_id: machine.id, type: 'incident,request,change', status: 'all', per_page: 50 })}`)
+  const r = useApi<any>(`/api/tickets${qs({ machine_id: machine.id, status: 'all', per_page: 50 })}`)
   return (
     <Panel
       flush

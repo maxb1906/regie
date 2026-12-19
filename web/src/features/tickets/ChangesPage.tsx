@@ -6,16 +6,22 @@ import { dateTime } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable, Pager } from '@/components/DataTable'
 import { Badge, Button, Check, Confirm, ErrorBox, Field, IconButton, Input, Modal, PageHeader, Panel, SearchBox, Select, Tabs, Textarea, useAction } from '@/components/ui'
-import { changeType, CIPicker, riskLabel, TicketStatus, useTicketUsers } from '@/components/itsm'
+import { CIPicker, cssColor, riskLabel, TicketStatus, useTicketConfig, useTicketUsers, Variant } from '@/components/itsm'
 import { NewTicket } from './NewTicket'
+import { statusOptions } from './TicketsPage'
+
+/** Types planifiés : ceux de l'écran des changements. */
+const usePlanned = () => (useTicketConfig()?.types ?? []).filter((t) => t.planned && !t.archived)
 
 function ChangeList() {
   const nav = useNavigate()
+  const cfg = useTicketConfig()
+  const types = usePlanned().map((t) => t.key).join(',') || 'change'
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
   const [status, setStatus] = useState('open')
   const [page, setPage] = useState(1)
-  const r = useApi<Paged<any>>(`/api/tickets${qs({ type: 'change', q: dq, status, page, per_page: 50, sort: 'planned_start', dir: 'asc' })}`)
+  const r = useApi<Paged<any>>(`/api/tickets${qs({ type: types, q: dq, status, page, per_page: 50, sort: 'planned_start', dir: 'asc' })}`)
   return (
     <Panel flush>
       <div className="panel-body toolbar">
@@ -25,16 +31,7 @@ function ChangeList() {
           style={{ width: 'auto' }}
           value={status}
           onChange={(e) => { setStatus(e.target.value); setPage(1) }}
-          options={[
-            { value: 'open', label: 'En cours de vie' },
-            { value: 'draft', label: 'Brouillons' },
-            { value: 'assessment', label: 'En évaluation CAB' },
-            { value: 'approved', label: 'Approuvés' },
-            { value: 'in_progress', label: 'En mise en œuvre' },
-            { value: 'review', label: 'En revue' },
-            { value: 'done', label: 'Terminés' },
-            { value: 'all', label: 'Tous' },
-          ]}
+          options={statusOptions(cfg, types)}
         />
       </div>
       <ErrorBox error={r.error} />
@@ -46,11 +43,11 @@ function ChangeList() {
         empty={r.loading ? 'Chargement…' : 'Aucun changement.'}
         columns={[
           { key: 'ref', label: 'Réf.', render: (t) => <span className="mono small">{t.ref}</span> },
-          { key: 'change_type', label: 'Type', render: (t) => { const [tone, l] = changeType[t.change_type] ?? ['muted', t.change_type]; return <Badge tone={tone}>{l}</Badge> } },
+          { key: 'change_type', label: 'Type', render: (t) => <Variant t={t} /> },
           { key: 'title', label: 'Titre', render: (t) => <span className="cell-main">{t.title}</span> },
           { key: 'risk', label: 'Risque', render: (t) => riskLabel[t.risk] ?? '—' },
           { key: 'planned_start', label: 'Fenêtre', render: (t) => (t.planned_start ? <span className="small">{dateTime(t.planned_start)} → {dateTime(t.planned_end)}</span> : <span className="muted">à planifier</span>) },
-          { key: 'status', label: 'Statut', render: (t) => <TicketStatus s={t.status} /> },
+          { key: 'status', label: 'Statut', render: (t) => <TicketStatus s={t.status} t={t} /> },
           { key: 'ci_count', label: 'CI', align: 'right' },
         ]}
       />
@@ -62,6 +59,8 @@ function ChangeList() {
 const dayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 
 function Calendar() {
+  const planned = usePlanned()
+  const color = (c: any) => cssColor(planned.find((t) => t.key === c.type || planned.length === 1)?.variants?.find((v) => v.key === c.change_type)?.color)
   const [month, setMonth] = useState(() => {
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
@@ -112,7 +111,7 @@ function Calendar() {
                 </div>
               ))}
               {ch.map((c: any) => (
-                <Link key={c.id} to={`/tickets/${c.id}`} className={`cal-item cal-item-${c.change_type}`} title={`${c.ref} · ${c.title}`}>
+                <Link key={c.id} to={`/tickets/${c.id}`} className="cal-item" style={{ borderLeftColor: color(c) }} title={`${c.ref} · ${c.title}`}>
                   {new Date(c.planned_start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} {c.title}
                 </Link>
               ))}
@@ -419,10 +418,13 @@ function CAB() {
         </div>
         <Check label="Un seul refus rejette le changement (veto)" checked={s.veto} onChange={(x) => admin && setV({ ...s, veto: x })} />
         {admin && (
-          <div>
+          <div className="row">
             <Button variant="primary" busy={busy} disabled={!v} onClick={() => run(() => api.put('/api/changes/settings', s), 'Réglages du CAB enregistrés').then(() => { setV(null); r.reload() })}>
               Enregistrer
             </Button>
+            <Link className="link small" to="/tickets/config/workflow/changement_normal">
+              Étapes, délais et autres réglages du workflow →
+            </Link>
           </div>
         )}
       </div>
@@ -438,6 +440,7 @@ export default function ChangesPage() {
   const [sp, setSp] = useSearchParams()
   const tab = (sp.get('tab') as Tab) || 'list'
   const [creating, setCreating] = useState(false)
+  const planned = usePlanned()
   return (
     <div className="page">
       <PageHeader
@@ -470,7 +473,7 @@ export default function ChangesPage() {
       {tab === 'templates' && <Templates />}
       {tab === 'freezes' && <Freezes />}
       {tab === 'cab' && <CAB />}
-      {creating && <NewTicket type="change" onClose={() => setCreating(false)} onCreated={(t) => nav(`/tickets/${t.id}`)} />}
+      {creating && <NewTicket type={planned[0]?.key ?? 'change'} onClose={() => setCreating(false)} onCreated={(t) => nav(`/tickets/${t.id}`)} />}
     </div>
   )
 }

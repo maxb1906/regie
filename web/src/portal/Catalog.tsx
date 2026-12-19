@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
-import { Button, Check, ErrorBox, Field, Input, Loading, Panel, Select, Textarea, useAction } from '@/components/ui'
+import { CatalogForm, formError, formPayload } from '@/components/fields'
+import { Button, ErrorBox, Loading, Panel, Select, useAction } from '@/components/ui'
 
 export function CatalogList() {
   const r = useApi<any[]>('/api/portal/catalog')
@@ -44,8 +45,7 @@ export function CatalogOrder() {
   if (r.error || !r.data) return <ErrorBox error={r.error} />
   const it = r.data
   const mine = (cis.data ?? []).filter((c) => c.primary && c.agent)
-  const set = (k: string, v: any) => setData({ ...data, [k]: v })
-  const missing = (it.form ?? []).some((f: any) => f.required && (data[f.key] === undefined || data[f.key] === ''))
+  const problem = formError(it.form ?? [], data)
   return (
     <div className="stack portal-narrow">
       <Link className="link small" to="/catalog">
@@ -58,35 +58,26 @@ export function CatalogOrder() {
           className="stack"
           onSubmit={(e) => {
             e.preventDefault()
-            run(() => api.post(`/api/portal/catalog/${it.id}/order`, { form_data: data }), 'Votre demande est enregistrée').then((t: any) => t && nav(`/tickets/${t.id}`))
+            run(() => api.post(`/api/portal/catalog/${it.id}/order`, { form_data: formPayload(it.form ?? [], data) }), 'Votre demande est enregistrée').then((t: any) => t && nav(`/tickets/${t.id}`))
           }}
         >
-          {(it.form ?? []).map((f: any) => (
-            <Field key={f.key} label={f.label + (f.required ? ' *' : '')} hint={f.help}>
-              {f.type === 'textarea' ? (
-                <Textarea value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />
-              ) : f.type === 'select' ? (
-                <Select value={data[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} options={[{ value: '', label: '—' }, ...(f.options ?? []).map((o: string) => ({ value: o, label: o }))]} />
-              ) : f.type === 'bool' ? (
-                <Check label="Oui" checked={!!data[f.key]} onChange={(x) => set(f.key, x)} />
-              ) : f.type === 'my_machine' ? (
+          <CatalogForm
+            form={it.form ?? []}
+            data={data}
+            onChange={setData}
+            extra={{
+              my_machine: (v, set) => (
                 <Select
-                  value={data[f.key] ?? ''}
-                  onChange={(e) => set(f.key, e.target.value)}
+                  value={v ?? ''}
+                  onChange={(e) => set(e.target.value)}
                   options={[{ value: '', label: mine.length ? '—' : 'Aucun poste enregistré à votre nom' }, ...mine.map((c) => ({ value: c.id, label: `${c.name}${c.model ? ` (${c.model})` : ''}` }))]}
                 />
-              ) : (
-                <Input
-                  type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
-                  value={data[f.key] ?? ''}
-                  onChange={(e) => set(f.key, f.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value)}
-                />
-              )}
-            </Field>
-          ))}
+              ),
+            }}
+          />
           {it.requires_approval && <p className="muted small">Cette demande sera transmise à un responsable pour accord. Vous serez prévenu par e-mail.</p>}
           <div className="row">
-            <Button variant="primary" type="submit" busy={busy} disabled={missing}>
+            <Button variant="primary" type="submit" busy={busy} disabled={!!problem} title={problem || undefined}>
               Envoyer la demande
             </Button>
             <Link className="link" to="/catalog">

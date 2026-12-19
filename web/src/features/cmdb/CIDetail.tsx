@@ -8,7 +8,7 @@ import { dateTime } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Confirm, Empty, ErrorBox, IconButton, KV, Loading, Modal, PageHeader, Panel, Tabs, useAction } from '@/components/ui'
-import { CILink, CIStatus, ContactPicker, Crit, Priority, TicketStatus, ticketType } from '@/components/itsm'
+import { CILink, CIStatus, ContactPicker, Crit, Priority, TicketStatus, TicketType } from '@/components/itsm'
 import { CIForm, RelationForm } from './common'
 
 function fmtAttr(v: any, type: string) {
@@ -141,10 +141,10 @@ function Tickets({ ci }: { ci: any }) {
         empty="Aucun ticket ne concerne ce CI."
         columns={[
           { key: 'ref', label: 'Réf.', render: (t: any) => <span className="mono small">{t.ref}</span> },
-          { key: 'type', label: 'Type', render: (t: any) => ticketType[t.type] },
+          { key: 'type', label: 'Type', render: (t: any) => <TicketType t={t} /> },
           { key: 'title', label: 'Titre', render: (t: any) => <span className="cell-main">{t.title}</span> },
-          { key: 'priority', label: 'Priorité', render: (t: any) => <Priority p={t.priority} /> },
-          { key: 'status', label: 'Statut', render: (t: any) => <TicketStatus s={t.status} /> },
+          { key: 'priority', label: 'Priorité', render: (t: any) => <Priority p={t.priority} t={t} /> },
+          { key: 'status', label: 'Statut', render: (t: any) => <TicketStatus s={t.status} t={t} /> },
           { key: 'created_at', label: 'Créé', render: (t: any) => <span className="small">{dateTime(t.created_at)}</span> },
         ]}
       />

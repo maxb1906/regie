@@ -4,7 +4,8 @@ import { useApi } from '@/lib/hooks'
 import { ago, dateTime } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { Button, Drawer, ErrorBox, KV, Loading, Select, Textarea, useAction } from '@/components/ui'
-import { CILink, Priority, Sla, TicketStatus, ticketType, useTicketUsers } from '@/components/itsm'
+import { CILink, Priority, Sla, TicketStatus, TicketType, useTicketUsers } from '@/components/itsm'
+import { Tags, Transitions } from './parts'
 
 /** Aperçu d'un ticket dans le tiroir latéral (1.5.1) : l'essentiel et les gestes courants. */
 export function TicketPreview({ id, onClose }: { id: string; onClose: () => void }) {
@@ -25,10 +26,10 @@ export function TicketPreview({ id, onClose }: { id: string; onClose: () => void
         t && (
           <span className="row">
             <span className="mono">{t.ref}</span>
-            <span>{ticketType[t.type]}</span>
-            {t.type !== 'change' && <Priority p={t.priority} />}
-            <TicketStatus s={t.status} />
-            {t.type !== 'change' && <Sla s={t.sla} due={t.resolve_due} />}
+            <span><TicketType t={t} /></span>
+            {!t.planned && <Priority p={t.priority} t={t} />}
+            <TicketStatus s={t.status} t={t} />
+            {!t.planned && <Sla s={t.sla} due={t.resolve_due} />}
           </span>
         )
       }
@@ -80,11 +81,7 @@ export function TicketPreview({ id, onClose }: { id: string; onClose: () => void
                   M’assigner
                 </Button>
               )}
-              {t.status === 'new' && (
-                <Button busy={busy} onClick={() => put({ status: 'in_progress' }, `${t.ref} pris en charge`)}>
-                  Prendre en charge
-                </Button>
-              )}
+              <Transitions data={r.data} onDone={r.reload} compact />
               <Select
                 aria-label="Assigné à"
                 style={{ width: 'auto' }}
@@ -99,6 +96,7 @@ export function TicketPreview({ id, onClose }: { id: string; onClose: () => void
               ['Demandeur', t.requester_name || '—'],
               ['File', t.queue_name],
               ['Catégorie', t.category],
+              ...(t.tags?.length ? ([['Étiquettes', <Tags tags={t.tags} />]] as [string, any][]) : []),
               ['Créé', <span title={dateTime(t.created_at)}>{ago(t.created_at)}</span>],
               ['Échéance', t.resolve_due && <span className="mono">{dateTime(t.resolve_due)}</span>],
               ['CI', (r.data.cis ?? []).length ? <span className="row">{r.data.cis.map((c: any) => <CILink key={c.id} id={c.id} name={c.name} />)}</span> : null],

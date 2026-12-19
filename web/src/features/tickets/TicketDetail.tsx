@@ -5,81 +5,28 @@ import { api, upload } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { bytes, dateTime } from '@/lib/format'
 import { useAuth } from '@/app/auth'
-import { Badge, Button, Check, ErrorBox, Field, IconButton, Input, KV, Loading, Modal, Notice, PageHeader, Panel, Select, Textarea, useAction } from '@/components/ui'
+import { Badge, Button, Check, ErrorBox, Field, IconButton, Input, KV, Loading, Modal, Notice, PageHeader, Panel, Select, Textarea, useAction, type Tone } from '@/components/ui'
 import { JobStatus } from '@/components/ui'
-import {
-  changeType,
-  CIPicker,
-  Crit,
-  downloadFile,
-  impactOptions,
-  Priority,
-  riskLabel,
-  Sla,
-  TicketStatus,
-  ticketStatus,
-  ticketType,
-  urgencyOptions,
-  useTicketUsers,
-} from '@/components/itsm'
+import { categoryOptions, CIPicker, ColorBadge, Crit, downloadFile, itemOptions, levelOptions, Priority, riskLabel, Sla, TicketStatus, typeLabel, useTicketConfig, useTicketUsers, Variant } from '@/components/itsm'
+import { CustomPanel, DecisionModal, reviewResult, TagPicker, toLocalInput, Transitions, type Choice } from './parts'
 
 const linkKind: Record<string, string> = { related: 'Lié', fix: 'Correctif', failure: 'Échec' }
-const reviewResult: Record<string, string> = { success: 'Réussi', partial: 'Partiel', failed: 'Échec' }
 
-function toLocalInput(v?: string | null) {
-  if (!v) return ''
-  const d = new Date(v)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-/** Actions de statut proposées selon le type et l'état. */
-function nextStatuses(t: any): { to: string; label: string; primary?: boolean }[] {
-  if (t.type === 'change') {
-    switch (t.status) {
-      case 'approved':
-        return [{ to: 'in_progress', label: 'Démarrer la mise en œuvre', primary: true }, { to: 'cancelled', label: 'Annuler' }]
-      case 'in_progress':
-        return t.change_type === 'standard'
-          ? [{ to: 'closed', label: 'Clore', primary: true }, { to: 'review', label: 'Passer en revue' }]
-          : [{ to: 'review', label: 'Passer en revue', primary: true }]
-      case 'review':
-        return [{ to: 'closed', label: 'Clore', primary: true }, { to: 'in_progress', label: 'Reprendre' }]
-      case 'draft':
-        return [{ to: 'cancelled', label: 'Annuler' }]
-      case 'rejected':
-        return [{ to: 'closed', label: 'Clore' }]
-      default:
-        return []
-    }
+/** Variables d'une réponse type remplies depuis la fiche ; le technicien relit avant d'envoyer. */
+function fill(body: string, t: any) {
+  const v: Record<string, any> = {
+    ref: t.ref, title: t.title, description: t.description, type: t.type_label, type_min: String(t.type_label ?? '').toLowerCase(), status: t.status_label, priority: t.priority_short,
+    priority_label: t.priority_label, category: t.category, queue: t.queue_name, assignee: t.assignee_name, requester: t.requester_name, creator: t.created_by_name, resolution: t.resolution,
   }
-  switch (t.status) {
-    case 'new':
-      return [{ to: 'in_progress', label: 'Prendre en charge', primary: true }, { to: 'resolved', label: 'Résoudre' }]
-    case 'in_progress':
-      return [
-        { to: 'resolved', label: 'Résoudre', primary: true },
-        { to: 'waiting_requester', label: 'Attendre le demandeur' },
-        { to: 'waiting_third', label: 'Attendre un tiers' },
-      ]
-    case 'waiting_requester':
-    case 'waiting_third':
-      return [{ to: 'in_progress', label: 'Reprendre', primary: true }, { to: 'resolved', label: 'Résoudre' }]
-    case 'resolved':
-      return [{ to: 'closed', label: 'Clore', primary: true }, { to: 'in_progress', label: 'Rouvrir' }]
-    case 'closed':
-    case 'rejected':
-      return [{ to: 'in_progress', label: 'Rouvrir' }]
-    default:
-      return []
-  }
+  return body.replace(/\{\{\s*ticket\.([a-z_]+)\s*\}\}/g, (m, k) => (k in v ? String(v[k] ?? '') : m))
 }
 
 function Conversation({ data, write, onChange }: { data: any; write: boolean; onChange: () => void }) {
   const t = data.ticket
+  const cfg = useTicketConfig()
   const [body, setBody] = useState('')
   const [internal, setInternal] = useState(false)
-  const [status, setStatus] = useState('')
+  const [move, setMove] = useState('')
   const [pct, setPct] = useState<number | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const { run, busy } = useAction()
@@ -94,11 +41,14 @@ function Conversation({ data, write, onChange }: { data: any; write: boolean; on
     window.addEventListener('regie:reply-draft', on)
     return () => window.removeEventListener('regie:reply-draft', on)
   }, [t.id])
+  // Une transition qui demande une saisie ou une approbation garde sa propre fenêtre.
+  const moves: Choice[] = (data.transitions ?? []).filter((c: Choice) => c.allowed && !c.menu && !c.approval && !c.required.length)
+  const canned = (cfg?.canned ?? []).filter((c) => !c.archived && (!c.types?.length || c.types.includes(t.type)))
   const send = () =>
     run(async () => {
-      await api.post(`/api/tickets/${t.id}/comments`, { body, internal, status })
+      await api.post(`/api/tickets/${t.id}/comments`, { body, internal, transition: move })
       setBody('')
-      setStatus('')
+      setMove('')
       onChange()
     }, internal ? 'Note interne ajoutée' : 'Réponse envoyée')
   const attach = (file: File) => {
@@ -139,13 +89,27 @@ function Conversation({ data, write, onChange }: { data: any; write: boolean; on
           <Textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} placeholder={internal ? 'Note visible des techniciens uniquement…' : 'Réponse visible du demandeur (envoyée par e-mail)…'} />
           <div className="row">
             <Check label="Note interne" checked={internal} onChange={setInternal} />
-            {t.type !== 'change' && (
+            {moves.length > 0 && (
               <Select
                 aria-label="Changer le statut"
                 style={{ width: 'auto' }}
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                options={[{ value: '', label: 'Statut inchangé' }, ...nextStatuses(t).filter((s) => s.to !== 'resolved' && s.to !== 'closed').map((s) => ({ value: s.to, label: `Puis : ${s.label.toLowerCase()}` }))]}
+                value={move}
+                onChange={(e) => setMove(e.target.value)}
+                options={[{ value: '', label: 'Statut inchangé' }, ...moves.map((c) => ({ value: c.key, label: `Puis : ${c.label.toLowerCase()}` }))]}
+              />
+            )}
+            {canned.length > 0 && (
+              <Select
+                aria-label="Insérer une réponse type"
+                style={{ width: 'auto' }}
+                value=""
+                onChange={(e) => {
+                  const c = canned.find((x) => x.key === e.target.value)
+                  if (!c) return
+                  setBody((b) => (b.trim() ? `${b}\n\n` : '') + fill(c.body, t))
+                  setInternal(!!c.internal)
+                }}
+                options={[{ value: '', label: 'Réponse type…' }, ...canned.map((c) => ({ value: c.key, label: c.label }))]}
               />
             )}
             <span className="spacer" />
@@ -163,23 +127,21 @@ function Conversation({ data, write, onChange }: { data: any; write: boolean; on
   )
 }
 
+const approvalLabel: Record<string, string> = { pending: 'En attente', approved: 'Obtenue', rejected: 'Refusée' }
+
 function ChangePanel({ data, onChange }: { data: any; onChange: () => void }) {
-  const { can, user } = useAuth()
+  const { can } = useAuth()
   const t = data.ticket
   const [edit, setEdit] = useState(false)
-  const [decide, setDecide] = useState<'approved' | 'rejected' | null>(null)
-  const [comment, setComment] = useState('')
   const { run, busy } = useAction()
   const impact = t.impact_analysis && typeof t.impact_analysis === 'object' ? t.impact_analysis : null
-  const mine = data.approvals.find((a: any) => a.approver_id === user?.id && a.decision === 'pending' && a.kind === 'cab')
-  const editable = ['draft', 'rejected'].includes(t.status) && can('tickets.write')
-  const [ct, label] = changeType[t.change_type] ?? ['muted', t.change_type]
+  const editable = can('tickets.write') && (t.status_category === 'new' || t.status_purpose === 'rejected')
   return (
     <>
       <Panel
         title={
           <>
-            Changement <Badge tone={ct}>{label}</Badge>
+            {t.type_label} <Variant t={t} />
           </>
         }
         actions={
@@ -187,11 +149,6 @@ function ChangePanel({ data, onChange }: { data: any; onChange: () => void }) {
             {editable && (
               <Button icon="edit" onClick={() => setEdit(true)}>
                 Modifier le plan
-              </Button>
-            )}
-            {editable && t.status === 'draft' && (
-              <Button variant="primary" icon="approval" busy={busy} onClick={() => run(() => api.post(`/api/changes/${t.id}/submit`), 'Changement soumis au CAB').then(onChange)}>
-                Soumettre au CAB
               </Button>
             )}
           </>
@@ -202,7 +159,7 @@ function ChangePanel({ data, onChange }: { data: any; onChange: () => void }) {
             items={[
               ['Fenêtre', t.planned_start ? `${dateTime(t.planned_start)} → ${dateTime(t.planned_end)}` : 'À planifier'],
               ['Risque', riskLabel[t.risk] ?? t.risk],
-              ['Approbation', t.approval_state || '—'],
+              ['Approbation', approvalLabel[t.approval_state] ?? (t.approval_state || '—')],
               ['Dérogation au gel', t.freeze_override ? 'Oui' : 'Non'],
             ]}
           />
@@ -217,11 +174,11 @@ function ChangePanel({ data, onChange }: { data: any; onChange: () => void }) {
               <p style={{ whiteSpace: 'pre-wrap' }}>{v || <span className="muted">—</span>}</p>
             </div>
           ))}
-          {(t.status === 'review' || t.status === 'closed') && (
+          {(t.status_purpose === 'review' || t.review || (t.status_category === 'closed' && !t.status_purpose)) && (
             <div>
               <h3 className="small muted">Revue post-implémentation {t.review_result && <Badge tone={t.review_result === 'success' ? 'ok' : t.review_result === 'failed' ? 'bad' : 'warn'}>{reviewResult[t.review_result]}</Badge>}</h3>
               <p style={{ whiteSpace: 'pre-wrap' }}>{t.review || <span className="muted">À rédiger</span>}</p>
-              {t.status === 'review' && <ReviewForm t={t} onChange={onChange} />}
+              {t.status_purpose === 'review' && <ReviewForm t={t} onChange={onChange} />}
             </div>
           )}
         </div>
@@ -278,48 +235,7 @@ function ChangePanel({ data, onChange }: { data: any; onChange: () => void }) {
           </div>
         )}
       </Panel>
-      {data.approvals.some((a: any) => a.kind === 'cab') && (
-        <Panel
-          title="Décisions du CAB"
-          actions={
-            mine &&
-            t.status === 'assessment' && (
-              <>
-                <Button variant="primary" icon="check" onClick={() => setDecide('approved')}>
-                  Approuver
-                </Button>
-                <Button variant="danger" onClick={() => setDecide('rejected')}>
-                  Refuser
-                </Button>
-              </>
-            )
-          }
-        >
-          <Approvals list={data.approvals.filter((a: any) => a.kind === 'cab')} />
-        </Panel>
-      )}
       {edit && <ChangePlanForm t={t} onClose={() => setEdit(false)} onSaved={onChange} />}
-      {decide && (
-        <Modal
-          title={decide === 'approved' ? 'Approuver le changement' : 'Refuser le changement'}
-          size="sm"
-          onClose={() => setDecide(null)}
-          footer={
-            <Button
-              variant={decide === 'approved' ? 'primary' : 'danger'}
-              busy={busy}
-              disabled={decide === 'rejected' && !comment.trim()}
-              onClick={() => run(() => api.post(`/api/changes/${t.id}/decision`, { decision: decide, comment }), 'Décision enregistrée').then(() => { setDecide(null); onChange() })}
-            >
-              Confirmer
-            </Button>
-          }
-        >
-          <Field label={decide === 'rejected' ? 'Motif du refus (obligatoire)' : 'Commentaire'}>
-            <Textarea value={comment} onChange={(e) => setComment(e.target.value)} />
-          </Field>
-        </Modal>
-      )}
     </>
   )
 }
@@ -412,20 +328,60 @@ function ChangePlanForm({ t, onClose, onSaved }: { t: any; onClose: () => void; 
   )
 }
 
-function Approvals({ list }: { list: any[] }) {
+const decisionBadge: Record<string, [Tone, string]> = { approved: ['ok', 'approuvé'], rejected: ['bad', 'refusé'], pending: ['muted', 'en attente'], skipped: ['muted', 'non requis'] }
+
+/** Étapes d'approbation : qui décide maintenant, qui a décidé, et les boutons de la personne attendue. */
+function Approvals({ data, onChange }: { data: any; onChange: () => void }) {
+  const { user } = useAuth()
+  const t = data.ticket
+  const [decide, setDecide] = useState<'approved' | 'rejected' | null>(null)
+  if (!data.approvals.length) return null
+  const mine = data.approvals.find((a: any) => a.approver_id === user?.id && a.decision === 'pending' && a.current)
+  const steps = new Map<string, any[]>()
+  for (const a of data.approvals) {
+    const k = `${a.request_id}/${a.step}`
+    steps.set(k, [...(steps.get(k) ?? []), a])
+  }
   return (
-    <ul className="list-plain">
-      {list.map((a) => (
-        <li key={a.id} className="row">
-          <strong>{a.approver}</strong>
-          <Badge tone={a.decision === 'approved' ? 'ok' : a.decision === 'rejected' ? 'bad' : 'muted'}>
-            {{ approved: 'approuvé', rejected: 'refusé', pending: 'en attente', skipped: 'non requis' }[a.decision as string] ?? a.decision}
-          </Badge>
-          {a.decided_at && <span className="muted small">{dateTime(a.decided_at)}</span>}
-          {a.comment && <span className="small">« {a.comment} »</span>}
-        </li>
-      ))}
-    </ul>
+    <Panel
+      title={mine ? 'Votre approbation est demandée' : 'Approbations'}
+      actions={
+        mine && (
+          <>
+            <Button variant="primary" icon="check" onClick={() => setDecide('approved')}>
+              Approuver
+            </Button>
+            <Button variant="danger" onClick={() => setDecide('rejected')}>
+              Refuser
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="stack">
+        {[...steps.entries()].map(([k, list]) => (
+          <div key={k}>
+            <h3 className="small muted">
+              {list[0].step_label || 'Approbation'} {list[0].current && <Badge tone="warn">décision attendue</Badge>}
+            </h3>
+            <ul className="list-plain">
+              {list.map((a) => {
+                const [tone, label] = decisionBadge[a.decision] ?? ['muted', a.decision]
+                return (
+                  <li key={a.id} className="row">
+                    <strong>{a.approver}</strong>
+                    <Badge tone={tone}>{label}</Badge>
+                    {a.decided_at && <span className="muted small">{dateTime(a.decided_at)}</span>}
+                    {a.comment && <span className="small">« {a.comment} »</span>}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+      {decide && <DecisionModal ticket={t} decision={decide} onClose={() => setDecide(null)} onDone={onChange} />}
+    </Panel>
   )
 }
 
@@ -433,7 +389,7 @@ function Tasks({ data, write, onChange }: { data: any; write: boolean; onChange:
   const t = data.ticket
   const [title, setTitle] = useState('')
   const { run } = useAction()
-  if (t.type !== 'request' && data.tasks.length === 0) return null
+  if (!t.catalog_item_id && t.type !== 'request' && data.tasks.length === 0) return null
   return (
     <Panel title="Tâches">
       <ul className="list-plain">
@@ -467,34 +423,16 @@ function Tasks({ data, write, onChange }: { data: any; write: boolean; onChange:
 function Side({ data, write, onChange }: { data: any; write: boolean; onChange: () => void }) {
   const { can, user } = useAuth()
   const t = data.ticket
+  const cfg = useTicketConfig()
   const users = useTicketUsers()
-  const queues = useApi<any[]>('/api/tickets/queues')
-  const settings = useApi<any>('/api/tickets/settings')
+  const [force, setForce] = useState(false)
   const [link, setLink] = useState('')
   const [linkKindV, setLinkKind] = useState('related')
   const { run } = useAction()
   const put = (body: any, msg?: string) => run(() => api.put(`/api/tickets/${t.id}`, body), msg).then(onChange)
-  const mineReq = data.approvals.find((a: any) => a.approver_id === user?.id && a.decision === 'pending' && a.kind === 'request')
   return (
     <div className="stack">
-      {mineReq && t.status === 'pending_approval' && (
-        <Panel title="Votre approbation est demandée">
-          <div className="row">
-            <Button variant="primary" icon="check" onClick={() => run(() => api.post(`/api/tickets/${t.id}/approvals/decision`, { decision: 'approved', comment: '' }), 'Demande approuvée').then(onChange)}>
-              Approuver
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                const c = prompt('Motif du refus')
-                if (c !== null) run(() => api.post(`/api/tickets/${t.id}/approvals/decision`, { decision: 'rejected', comment: c }), 'Demande refusée').then(onChange)
-              }}
-            >
-              Refuser
-            </Button>
-          </div>
-        </Panel>
-      )}
+      <Approvals data={data} onChange={onChange} />
       <Panel title="Suivi">
         <div className="stack">
           <Field label="Assigné à">
@@ -511,41 +449,67 @@ function Side({ data, write, onChange }: { data: any; write: boolean; onChange: 
             </Button>
           )}
           <Field label="File">
-            <Select disabled={!write} value={t.queue_id ?? ''} onChange={(e) => put({ queue_id: e.target.value })} options={[{ value: '', label: '—' }, ...(queues.data ?? []).map((q) => ({ value: q.id, label: q.name }))]} />
+            <Select disabled={!write} value={t.queue_id ?? ''} onChange={(e) => put({ queue_id: e.target.value })} options={[{ value: '', label: '—' }, ...(cfg?.queues ?? []).filter((q) => q.id === t.queue_id || (!q.archived && (!q.types.length || q.types.includes(t.type)))).map((q) => ({ value: q.id, label: q.label }))]} />
           </Field>
-          {t.type !== 'change' && (
+          <Field label="Catégorie">
+            <Select disabled={!write} value={t.category_key || ''} onChange={(e) => put({ category: e.target.value })} options={categoryOptions(cfg, t.type, t.category_key)} />
+          </Field>
+          {!t.planned && (
             <>
-              <Field label="Catégorie">
-                <Select disabled={!write} value={t.category} onChange={(e) => put({ category: e.target.value })} options={[{ value: '', label: '—' }, ...(settings.data?.categories ?? []).map((c: string) => ({ value: c, label: c }))]} />
-              </Field>
               <Field label="Impact">
-                <Select disabled={!write} value={String(t.impact)} onChange={(e) => put({ impact: Number(e.target.value) })} options={impactOptions} />
+                <Select disabled={!write} value={String(t.impact)} onChange={(e) => put({ impact: Number(e.target.value) })} options={levelOptions(cfg?.impacts, t.impact)} />
               </Field>
               <Field label="Urgence">
-                <Select disabled={!write} value={String(t.urgency)} onChange={(e) => put({ urgency: Number(e.target.value) })} options={urgencyOptions} />
+                <Select disabled={!write} value={String(t.urgency)} onChange={(e) => put({ urgency: Number(e.target.value) })} options={levelOptions(cfg?.urgencies, t.urgency)} />
               </Field>
+              <div className="field">
+                <span className="field-label">Priorité</span>
+                <div className="row">
+                  <ColorBadge color={t.priority_color}>{t.priority_label}</ColorBadge>
+                  {write && !t.priority_forced && (
+                    <button type="button" className="link-btn small" onClick={() => setForce(true)}>
+                      Forcer…
+                    </button>
+                  )}
+                  {write && t.priority_forced && (
+                    <button type="button" className="link-btn small" onClick={() => put({ priority_auto: true }, 'Priorité recalculée')}>
+                      Revenir au calcul
+                    </button>
+                  )}
+                </div>
+                {t.priority_forced && <span className="field-hint">Forcée : {t.priority_reason}</span>}
+              </div>
             </>
+          )}
+          <div className="field">
+            <span className="field-label">Étiquettes</span>
+            <TagPicker tags={t.tags ?? []} disabled={!write} onChange={(tags) => put({ tags })} />
+          </div>
+          {t.status_category === 'waiting' && t.status_purpose !== 'approval' && (cfg?.hold_reasons.length ?? 0) > 0 && (
+            <Field label="Motif d’attente">
+              <Select disabled={!write} value={t.hold_reason} onChange={(e) => put({ hold_reason: e.target.value })} options={itemOptions(cfg?.hold_reasons, t.hold_reason)} />
+            </Field>
+          )}
+          {(t.status_category === 'resolved' || t.status_category === 'closed') && !t.planned && (cfg?.closure_codes.length ?? 0) > 0 && (
+            <Field label="Code de clôture">
+              <Select disabled={!write} value={t.closure_code} onChange={(e) => put({ closure_code: e.target.value })} options={itemOptions(cfg?.closure_codes, t.closure_code)} />
+            </Field>
           )}
           <KV
             items={[
               ['Demandeur', t.requester_contact_id ? <Link className="link" to={`/cmdb/contacts/${t.requester_contact_id}`}>{t.requester_name}</Link> : t.requester_name || '—'],
               ['E-mail', t.requester_email],
               ['Créé par', t.created_by_name],
-              ['Origine', t.source],
+              ['Origine', cfg?.sources.find((x) => x.key === t.source)?.label ?? t.source],
+              ['Motif de refus', t.reject_reason ? (cfg?.reject_reasons.find((x) => x.key === t.reject_reason)?.label ?? t.reject_reason) : null],
               ['Créé le', dateTime(t.created_at)],
-              ...(t.type !== 'change'
-                ? ([
-                    ['Prise en charge avant', t.respond_due ? <span style={{ color: t.respond_breached ? 'var(--alarme)' : undefined }}>{dateTime(t.respond_due)}</span> : '—'],
-                    ['Résolution avant', t.resolve_due ? <span style={{ color: t.resolve_breached ? 'var(--alarme)' : undefined }}>{dateTime(t.resolve_due)}</span> : '—'],
-                    ['Pris en charge le', t.responded_at ? dateTime(t.responded_at) : '—'],
-                  ] as [string, any][])
-                : []),
               ['Résolu le', t.resolved_at ? dateTime(t.resolved_at) : null],
               ['Parent', t.parent_id && <Link className="link" to={`/tickets/${t.parent_id}`}>{t.parent_ref}</Link>],
-            ]}
+            ].filter(([, v]) => v !== null && v !== '' && v !== undefined) as [string, any][]}
           />
         </div>
       </Panel>
+      <Clocks data={data} />
       <Panel title="CI concernés">
         <ul className="list-plain">
           {data.cis.map((c: any) => (
@@ -574,7 +538,7 @@ function Side({ data, write, onChange }: { data: any; write: boolean; onChange: 
               <Link className="link" to={`/tickets/${l.id}`}>
                 <span className="mono">{l.ref}</span> {l.title}
               </Link>
-              <TicketStatus s={l.status} />
+              <TicketStatus s={l.status} t={l} />
               {write && <IconButton icon="close" label="Retirer le lien" onClick={() => run(() => api.del(`/api/tickets/${t.id}/links/${l.id}`)).then(onChange)} />}
             </li>
           ))}
@@ -584,7 +548,7 @@ function Side({ data, write, onChange }: { data: any; write: boolean; onChange: 
               <Link className="link" to={`/tickets/${c.id}`}>
                 <span className="mono">{c.ref}</span> {c.title}
               </Link>
-              <TicketStatus s={c.status} />
+              <TicketStatus s={c.status} t={c} />
             </li>
           ))}
         </ul>
@@ -598,11 +562,6 @@ function Side({ data, write, onChange }: { data: any; write: boolean; onChange: 
           </div>
         )}
       </Panel>
-      {data.approvals.some((a: any) => a.kind === 'request') && (
-        <Panel title="Approbations">
-          <Approvals list={data.approvals.filter((a: any) => a.kind === 'request')} />
-        </Panel>
-      )}
       {data.actions.length > 0 && (
         <Panel title="Actions Régie">
           <ul className="list-plain small">
@@ -622,7 +581,9 @@ function Side({ data, write, onChange }: { data: any; write: boolean; onChange: 
           <p.component ticket={t} reload={onChange} />
         </Suspense>
       ))}
-      {can('tickets.write') && t.type === 'incident' && <IncidentToChange t={t} />}
+      <Runs data={data} />
+      {can('tickets.write') && !t.planned && cfg?.integrations.fix && t.type !== cfg.integrations.catalog && <IncidentToChange t={t} />}
+      {force && <ForcePriority t={t} onClose={() => setForce(false)} onDone={onChange} />}
     </div>
   )
 }
@@ -634,30 +595,94 @@ function IncidentToChange({ t }: { t: any }) {
     <Button
       icon="change"
       busy={busy}
-      onClick={() => run(() => api.post(`/api/tickets/${t.id}/change`, { change_type: 'normal' }), 'Changement correctif créé').then((c: any) => c && nav(`/tickets/${c.id}`))}
+      onClick={() => run(() => api.post(`/api/tickets/${t.id}/change`, {}), 'Changement correctif créé').then((c: any) => c && nav(`/tickets/${c.id}`))}
     >
       Créer un changement correctif
     </Button>
   )
 }
 
-function ResolveModal({ t, to, onClose, onDone }: { t: any; to: string; onClose: () => void; onDone: () => void }) {
-  const [resolution, setResolution] = useState(t.resolution ?? '')
+const minutes = (n: number) => (n % 1440 === 0 && n ? `${n / 1440} j` : n % 60 === 0 && n ? `${n / 60} h` : `${n} min`)
+
+/** Compteurs SLA du ticket : échéance, pause, dépassement. */
+function Clocks({ data }: { data: any }) {
+  const t = data.ticket
+  const list: any[] = data.sla_clocks ?? []
+  if (!list.length) return null
+  return (
+    <Panel title="Délais de service">
+      <ul className="list-plain">
+        {list.map((c) => {
+          const [tone, label]: [Tone, string] = c.stopped_at ? (c.breached ? ['bad', 'dépassé'] : ['ok', c.due ? 'tenu' : 'terminé']) : c.breached ? ['bad', 'dépassé'] : c.paused_at ? ['muted', 'en pause'] : c.started_at ? ['info', 'en cours'] : ['muted', 'pas commencé']
+          return (
+            <li key={c.counter}>
+              <div className="row">
+                <strong>{c.label}</strong>
+                <Badge tone={tone}>{label}</Badge>
+              </div>
+              <div className="muted small">
+                {c.stopped_at ? `Arrêté le ${dateTime(c.stopped_at)}` : c.due && !c.paused_at ? `Échéance le ${dateTime(c.due)}` : c.minutes ? '' : 'Mesuré, sans objectif'}
+                {c.minutes > 0 && `${c.stopped_at || (c.due && !c.paused_at) ? ' · ' : ''}objectif ${minutes(c.minutes)}`}
+                {c.paused_minutes > 0 && ` · ${minutes(c.paused_minutes)} de pause`}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {t.sla_reason && <p className="muted small">Politique choisie : {t.sla_reason}.</p>}
+    </Panel>
+  )
+}
+
+/** Journal des règles et automatismes exécutés sur ce ticket. */
+function Runs({ data }: { data: any }) {
+  const list: any[] = data.rule_runs ?? []
+  if (!list.length) return null
+  return (
+    <Panel title="Automatismes">
+      <ul className="list-plain small">
+        {list.slice(0, 30).map((x) => (
+          <li key={x.id}>
+            <div className="row">
+              <strong>{x.label || x.key}</strong>
+              {x.error && <Badge tone="bad">échec</Badge>}
+              <span className="muted">{dateTime(x.ts)}</span>
+            </div>
+            <div className="muted">{runActions(x.actions)}</div>
+            {x.error && <div style={{ color: 'var(--bad-text)' }}>{x.error}</div>}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+const runActions = (l: any) => (Array.isArray(l) ? l.map((a) => (typeof a === 'string' ? a : [a.label || a.kind, a.detail || (a.ok ? '' : 'échec')].filter(Boolean).join(' : '))).join(' · ') : '')
+
+function ForcePriority({ t, onClose, onDone }: { t: any; onClose: () => void; onDone: () => void }) {
+  const cfg = useTicketConfig()
+  const [key, setKey] = useState(t.priority_key)
+  const [reason, setReason] = useState('')
   const { run, busy } = useAction()
   return (
     <Modal
-      title={to === 'resolved' ? 'Résoudre le ticket' : 'Clore le ticket'}
+      title="Forcer la priorité"
       size="sm"
       onClose={onClose}
       footer={
-        <Button variant="primary" busy={busy} disabled={to === 'resolved' && !resolution.trim()} onClick={() => run(() => api.put(`/api/tickets/${t.id}`, { status: to, resolution }), 'Statut mis à jour').then(() => { onDone(); onClose() })}>
-          Confirmer
+        <Button variant="primary" busy={busy} disabled={!reason.trim()} onClick={() => run(async () => { await api.put(`/api/tickets/${t.id}`, { priority: key, priority_reason: reason }); onDone(); onClose() }, 'Priorité forcée')}>
+          Forcer
         </Button>
       }
     >
-      <Field label="Résolution" hint="Visible du demandeur, qui est prévenu par e-mail">
-        <Textarea rows={5} value={resolution} onChange={(e) => setResolution(e.target.value)} />
-      </Field>
+      <div className="stack">
+        <Field label="Priorité">
+          <Select value={key} onChange={(e) => setKey(e.target.value)} options={(cfg?.priorities ?? []).filter((p) => !p.archived).map((p) => ({ value: p.key, label: p.label }))} />
+        </Field>
+        <Field label="Motif (obligatoire)" hint="L’impact et l’urgence ne la changeront plus jusqu’au retour au calcul.">
+          <Textarea autoFocus rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </div>
     </Modal>
   )
 }
@@ -692,19 +717,13 @@ export default function TicketDetail() {
   const { id } = useParams()
   const { can } = useAuth()
   const r = useApi<any>(`/api/tickets/${id}`)
-  const [resolve, setResolve] = useState<string | null>(null)
+  const cfg = useTicketConfig()
   const [edit, setEdit] = useState(false)
-  const { run, busy } = useAction()
   if (r.loading && !r.data) return <Loading />
   if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} />
   const data = r.data
   const t = data.ticket
   const write = can('tickets.write')
-  const setStatus = (to: string) => {
-    if (t.type !== 'change' && (to === 'resolved' || (to === 'closed' && !t.resolution))) return setResolve(to)
-    run(() => api.put(`/api/tickets/${t.id}`, { status: to }), 'Statut mis à jour').then(r.reload)
-  }
-  const statusLabel = ticketStatus[t.status]?.[1] ?? t.status
   return (
     <div className="page">
       <PageHeader
@@ -715,7 +734,7 @@ export default function TicketDetail() {
         }
         subtitle={
           <span className="row">
-            {ticketType[t.type]} {t.type !== 'change' && <Priority p={t.priority} />} <TicketStatus s={t.status} /> {t.type !== 'change' && <Sla s={t.sla} due={t.resolve_due} />}
+            {typeLabel(cfg, t)} <Variant t={t} /> {!t.planned && <Priority p={t.priority} t={t} />} <TicketStatus s={t.status} t={t} /> {!t.planned && <Sla s={t.sla} due={t.resolve_due} />}
             {t.catalog_item_name && <span className="muted">· {t.catalog_item_name}</span>}
           </span>
         }
@@ -725,11 +744,7 @@ export default function TicketDetail() {
               <Button icon="edit" onClick={() => setEdit(true)}>
                 Modifier
               </Button>
-              {nextStatuses(t).map((s) => (
-                <Button key={s.to} variant={s.primary ? 'primary' : 'default'} busy={busy} onClick={() => setStatus(s.to)}>
-                  {s.label}
-                </Button>
-              ))}
+              <Transitions data={data} onDone={r.reload} />
             </>
           )
         }
@@ -749,16 +764,16 @@ export default function TicketDetail() {
             )}
             {t.alert_rule_id && <p className="muted small">Ouvert automatiquement par une règle d’alerte.</p>}
           </Panel>
-          {t.type === 'change' && <ChangePanel data={data} onChange={r.reload} />}
+          <CustomPanel data={data} write={write} onDone={r.reload} />
+          {t.planned && <ChangePanel data={data} onChange={r.reload} />}
           <Tasks data={data} write={write} onChange={r.reload} />
           <Conversation data={data} write={write} onChange={r.reload} />
         </div>
         <Side data={data} write={write} onChange={r.reload} />
       </div>
-      {resolve && <ResolveModal t={t} to={resolve} onClose={() => setResolve(null)} onDone={r.reload} />}
       {edit && <EditTitle t={t} onClose={() => setEdit(false)} onDone={r.reload} />}
       <p className="muted small">
-        Statut actuel : {statusLabel}. <Link className="link" to={t.type === 'change' ? '/changes' : '/tickets'}>← Retour à la liste</Link>
+        <Link className="link" to={t.planned ? '/changes' : '/tickets'}>← Retour à la liste</Link>
       </p>
     </div>
   )
