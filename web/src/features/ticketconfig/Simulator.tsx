@@ -178,7 +178,7 @@ function Story({ r, steps, flow, play, busy }: { r: Result; steps: Step[]; flow?
     <>
       <Panel title="À la création">
         {r.invalid_input && <Notice tone="warn">Le formulaire refuserait ce ticket : {r.invalid_input}.</Notice>}
-        <ul className="list-plain">
+        <ul className="facts">
           <li>
             <strong>Numéro</strong> : {r.ref} (exemple), workflow « {r.workflow} »
           </li>

@@ -853,7 +853,7 @@ function Journal({ rule }: { rule: string }) {
   if (!r.data) return <Loading />
   if (!r.data.length) return <Empty title="Aucune exécution pour l’instant" />
   return (
-    <ul className="list-plain small journal">
+    <ul className="facts small journal">
       {r.data.slice(0, 50).map((x) => (
         <li key={x.id}>
           <div className="row">

@@ -299,7 +299,7 @@ function StatusForm({ w, s, isNew, editable, open, set, onTransition }: { w: Wor
       />
       {s.approval && <ApprovalEditor value={s.approval} onChange={(approval) => patch({ approval })} outcomes={{ statuses: others, approved: true }} />}
       <Group label="Transitions au départ de ce statut">
-        <ul className="list-plain small">
+        <ul className="facts small">
           {out.map((t) => (
             <li key={t.key}>
               <button type="button" className="link-btn" onClick={() => onTransition(t.key)}>

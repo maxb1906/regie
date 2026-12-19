@@ -422,7 +422,7 @@ export default function CatalogAdmin() {
             </Modal>
           )}
         >
-          <ItemForm item={edit.item} canPublish={canPublish} onClose={() => setEdit(null)} onSaved={r.reload} />
+          <ItemForm key={edit.item?.id ?? 'new'} item={edit.item} canPublish={canPublish} onClose={() => setEdit(null)} onSaved={r.reload} />
         </ConfigProvider>
       )}
       {order && <OrderForUser item={order} onClose={() => setOrder(null)} />}

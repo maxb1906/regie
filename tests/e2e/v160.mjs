@@ -122,6 +122,9 @@ if (want('socle')) {
   r = await admin('GET', '/api/ticket-config/docs')
   ok(r.status === 200 && r.data.docs.every((d) => d.version === 1 && d.draft_rev === 0), 'tout est en version 1, sans brouillon', r.data)
 
+  r = await admin('GET', '/api/ticket-config/model')
+  ok(r.status === 200 && Object.keys(r.data.workflow).length === 5 && ['priorities', 'lists', 'messages', 'queues', 'categories', 'sla', 'fields', 'types', 'routing', 'rules'].every((k) => r.data[k]), 'modèle complet pour les éditeurs', Object.keys(r.data ?? {}))
+
   // Listes : application immédiate, historique, conflit.
   const before = await getDoc('lists')
   r = await edit('lists', '', (d) => void d.tags.push({ key: 'vip', label: 'VIP', color: 'warn' }, { key: 'temp', label: 'Temporaire' }))
@@ -586,6 +589,10 @@ if (want('regles')) {
   ok(t.comments.some((c) => c.body === 'Enchaînement'), 'règle déclenchée par une autre règle')
   const run = t.rule_runs.find((x) => x.key === 'urgent')
   ok(run && run.actions.length === 4 && run.actions.every((a) => a.ok) && run.facts.title && run.version === 2, 'journal : version, valeurs évaluées, actions', run)
+  r = await tech('GET', '/api/ticket-rule-runs?rule=urgent&source=rule')
+  ok(r.status === 200 && r.data.length === 1 && r.data[0].ref === u.ref && r.data[0].actions.length === 4, 'journal d’une règle, tous tickets confondus', r.data)
+  r = await setter('GET', '/api/ticket-rule-runs?errors=1')
+  ok(r.status === 200 && r.data.every((x) => x.error), 'journal limité aux échecs', r.data)
   await until(() => received.some((x) => x.event === 'ticket.rule'))
   const h = received.find((x) => x.event === 'ticket.rule')
   ok(h && h.sig?.startsWith('sha256=') && h.body.data.ticket.status_category === 'new', 'webhook signé, catégorie d’état dans la charge', received.map((x) => x.event))
@@ -689,6 +696,8 @@ if (want('transport')) {
   const other = structuredClone(pkg)
   const q = other.docs.find((d) => d.domain === 'queues')
   q.doc.queues.push({ key: 'telecom', label: 'Télécom', members: [{ kind: 'user', value: 'jean.dupont' }] })
+  r = await admin('POST', '/api/ticket-config/import', { package: other, only: ['inconnu/'] })
+  ok(r.status === 400, 'import d’une sélection vide : refusé', r.data)
   r = await admin('POST', '/api/ticket-config/import/preview', { package: other, only: ['queues/'] })
   ok(r.status === 200 && r.data.missing.some((m) => m.name === 'jean.dupont') && r.data.docs.length === 1 && r.data.docs[0].changes.length > 0, 'référence absente signalée', r.data)
   const kind = r.data.missing?.[0]?.kind

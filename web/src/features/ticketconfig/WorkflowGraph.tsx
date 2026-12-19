@@ -1,6 +1,6 @@
 // Vue en graphe d'un workflow : statuts en boîtes, transitions en flèches.
 import { useEffect, useMemo, useState } from 'react'
-import { Background, ConnectionMode, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { Background, BaseEdge, ConnectionMode, Controls, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { cssColor } from '@/components/itsm'
 import { Button, Check } from '@/components/ui'
@@ -45,6 +45,33 @@ function StatusNode({ data }: NodeProps<Node<Data>>) {
 }
 
 const nodeTypes = { status: StatusNode }
+
+/** Arcs distincts pour les allers, les retours et les statuts d'une même colonne : deux flèches ne se confondent jamais. */
+function WfEdge({ sourceX: ax, sourceY: ay, targetX: bx, targetY: by, label, style, markerEnd, data }: EdgeProps) {
+  const { shape, pick, on } = data as { shape: string; pick: () => void; on: boolean }
+  const dx = Math.abs(bx - ax)
+  const dy = Math.abs(by - ay)
+  const reach = 46 + dx * 0.16
+  const [c1x, c1y, c2x, c2y] =
+    shape === 'over' ? [ax, Math.min(ay, by) - reach, bx, Math.min(ay, by) - reach]
+    : shape === 'under' ? [ax, Math.max(ay, by) + reach, bx, Math.max(ay, by) + reach]
+    : shape === 'right' ? [ax + 40 + dy * 0.25, ay, bx + 40 + dy * 0.25, by]
+    : shape === 'left' ? [ax - 40 - dy * 0.25, ay, bx - 40 - dy * 0.25, by]
+    : [ax + dx / 2, ay, bx - dx / 2, by]
+  return (
+    <>
+      <BaseEdge path={`M${ax},${ay} C${c1x},${c1y} ${c2x},${c2y} ${bx},${by}`} style={style} markerEnd={markerEnd} interactionWidth={18} />
+      {label && (
+        <EdgeLabelRenderer>
+          <button type="button" tabIndex={-1} className={`wf-label nodrag nopan ${on ? 'on' : ''}`} style={{ transform: `translate(-50%,-50%) translate(${(ax + 3 * c1x + 3 * c2x + bx) / 8}px,${(ay + 3 * c1y + 3 * c2y + by) / 8}px)` }} onClick={pick}>
+            {label}
+          </button>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  )
+}
+const edgeTypes = { wf: WfEdge }
 const styles: Record<string, React.CSSProperties> = {
   button: { stroke: 'var(--muted)', strokeWidth: 1.6 },
   menu: { stroke: 'var(--line-strong)', strokeWidth: 1.2 },
@@ -68,13 +95,13 @@ function Canvas({ w, usage, sel, onSelect, onConnect, onLayout, editable }: Prop
   // Positions calculées pour les statuts jamais placés à la main.
   const [auto, setAuto] = useState<Record<string, { x: number; y: number }>>({})
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<Data>>([])
-  const entry = useMemo(() => entries(w), [w])
+  const entry = useMemo(() => entries(menu ? w : { ...w, transitions: w.transitions.filter((t) => !t.menu) }), [w, menu])
   const list = useMemo(() => edgesOf(w, menu), [w, menu])
   const shape = `${w.statuses.map((s) => s.key).join()}`
   const missing = w.statuses.some((s) => !w.layout?.[s.key] && !auto[s.key])
 
   const compute = async () => {
-    const r = await autoLayout(w.statuses.map((s) => ({ id: s.key })), edgesOf(w).map((e) => ({ source: e.source, target: e.target })), 'RIGHT')
+    const r = await autoLayout(w.statuses.map((s) => ({ id: s.key })), edgesOf(w).map((e) => ({ source: e.source, target: e.target })), 'RIGHT', { layers: 140, nodes: 80 })
     return Object.fromEntries(w.statuses.map((s) => [s.key, { x: Math.round(r[s.key]?.x ?? 0), y: Math.round(r[s.key]?.y ?? 0) }]))
   }
   useEffect(() => {
@@ -105,29 +132,30 @@ function Canvas({ w, usage, sel, onSelect, onConnect, onLayout, editable }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w, auto, sel, editable, entry])
 
+  const pick = (source: string, keys: string[]) => {
+    // Plusieurs transitions sur la même flèche : un nouveau clic passe à la suivante.
+    if (keys.length) onSelect({ transition: keys[(keys.indexOf(sel?.transition ?? '') + 1) % keys.length] })
+    else onSelect({ status: source })
+  }
   const at = (k: string) => nodes.find((n) => n.id === k)?.position ?? { x: 0, y: 0 }
   const es: Edge[] = list.map((e) => {
     const a = at(e.source)
     const b = at(e.target)
-    // Les retours passent par-dessous, pour ne pas se confondre avec les allers.
-    const back = b.x < a.x + 40
-    const column = Math.abs(b.x - a.x) <= 40
+    const column = Math.abs(b.x - a.x) <= 60
+    const shape = column ? (b.y > a.y ? 'right' : 'left') : b.x < a.x ? 'under' : b.x - a.x > 420 ? 'over' : 'next'
     const on = !!sel?.transition && e.keys.includes(sel.transition)
-    const [sh, th] = column ? (b.y > a.y ? ['b', 't'] : ['t', 'b']) : back ? (b.y > a.y + 20 ? ['b', 'r'] : ['b', 'b']) : ['r', 'l']
+    const [sh, th] = { right: ['r', 'r'], left: ['l', 'l'], under: ['b', 'b'], over: ['t', 't'], next: ['r', 'l'] }[shape]
     return {
       id: e.id,
       source: e.source,
       target: e.target,
       sourceHandle: sh,
       targetHandle: th,
-      type: back && !column ? 'smoothstep' : 'default',
+      type: 'wf',
       label: e.label,
       style: { ...styles[e.kind], ...(on ? { stroke: 'var(--accent)', strokeWidth: 2.6 } : {}) },
-      labelStyle: { fontSize: 11, fill: 'var(--text)' },
-      labelBgStyle: { fill: 'var(--surface)', fillOpacity: 0.9 },
-      labelBgPadding: [4, 2],
       markerEnd: { type: MarkerType.ArrowClosed, color: on ? 'var(--accent)' : (styles[e.kind].stroke as string) },
-      data: { keys: e.keys },
+      data: { shape, on, pick: () => pick(e.source, e.keys) },
       zIndex: on ? 5 : 0,
     }
   })
@@ -157,19 +185,18 @@ function Canvas({ w, usage, sel, onSelect, onConnect, onLayout, editable }: Prop
           nodes={nodes}
           edges={es}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           connectionMode={ConnectionMode.Loose}
           onNodesChange={onNodesChange}
           onNodeDragStop={() => onLayout(Object.fromEntries(flow.getNodes().map((n) => [n.id, { x: Math.round(n.position.x), y: Math.round(n.position.y) }])))}
           onNodeClick={(_, n) => onSelect({ status: n.id })}
-          onEdgeClick={(_, e) => {
-            const keys = (e.data as any)?.keys as string[]
-            // Plusieurs transitions sur la même flèche : un nouveau clic passe à la suivante.
-            if (keys?.length) onSelect({ transition: keys[(keys.indexOf(sel?.transition ?? '') + 1) % keys.length] })
-            else onSelect({ status: e.source })
-          }}
+          onEdgeClick={(_, e) => (e.data as any).pick()}
           onPaneClick={() => onSelect(null)}
           onConnect={(c) => c.source && c.target && c.source !== c.target && onConnect(c.source, c.target)}
           deleteKeyCode={null}
+          zoomOnScroll={false}
+          preventScrolling={false}
+          zoomActivationKeyCode="Control"
           fitView
           fitViewOptions={{ padding: 0.12, maxZoom: 1.1 }}
           minZoom={0.2}
@@ -179,7 +206,7 @@ function Canvas({ w, usage, sel, onSelect, onConnect, onLayout, editable }: Prop
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
-      {editable && <p className="muted small">Cliquez un statut ou une flèche pour le régler. Tirez une flèche d’un bord de statut à un autre pour créer une transition.</p>}
+      {editable && <p className="muted small">Cliquez un statut ou une flèche pour le régler. Tirez une flèche d’un bord de statut à un autre pour créer une transition. Ctrl + molette pour zoomer.</p>}
     </>
   )
 }

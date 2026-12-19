@@ -23,7 +23,7 @@ const GAP = 16
 const PAD_TOP = 42
 
 /** Calcule positions (relatives au parent) et tailles des groupes. */
-export async function autoLayout(nodes: LayoutInput[], edges: { source: string; target: string }[], direction: 'DOWN' | 'RIGHT' = 'DOWN'): Promise<LayoutResult> {
+export async function autoLayout(nodes: LayoutInput[], edges: { source: string; target: string }[], direction: 'DOWN' | 'RIGHT' = 'DOWN', gap = { layers: 70, nodes: 40 }): Promise<LayoutResult> {
   const byParent = new Map<string, LayoutInput[]>()
   for (const n of nodes) {
     const p = n.parent ?? ''
@@ -61,8 +61,8 @@ export async function autoLayout(nodes: LayoutInput[], edges: { source: string; 
       'elk.algorithm': 'layered',
       'elk.direction': direction,
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
-      'elk.spacing.nodeNode': '40',
+      'elk.layered.spacing.nodeNodeBetweenLayers': String(gap.layers),
+      'elk.spacing.nodeNode': String(gap.nodes),
       'elk.spacing.componentComponent': '60',
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     },

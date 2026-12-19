@@ -86,7 +86,7 @@ function ImportPanel() {
   const [error, setError] = useState<Error | null>(null)
   const [done, setDone] = useState(0)
   const { run, busy } = useAction()
-  const id = (d: { domain: string; key?: string }) => `${d.domain}/${d.key || '_'}`
+  const id = (d: { domain: string; key?: string }) => `${d.domain}/${d.key ?? ''}` // même forme que le serveur
   const preview = async (p: Package, o: string[], m: typeof mapping, fresh = false) => {
     setError(null)
     try {
@@ -95,7 +95,8 @@ function ImportPanel() {
       if (fresh) {
         setAll(r.docs)
         setFirst(r.missing)
-        setOnly(r.docs.map(id))
+        // Seulement ce qui diffère : un brouillon identique ne servirait à rien.
+        setOnly(r.docs.filter((d) => d.new || d.changes.length).map(id))
       }
     } catch (e) {
       setView(null)
@@ -154,9 +155,10 @@ function ImportPanel() {
         <ErrorBox error={error} />
         {done > 0 && (
           <Notice tone="ok">
-            {done} brouillon{done > 1 ? 's' : ''} prêt{done > 1 ? 's' : ''}. Vérifiez-les, essayez-les dans le simulateur, puis {canPublish ? 'publiez-les depuis la vue d’ensemble' : 'demandez leur publication'}.
+            {done > 1 ? `${done} brouillons prêts` : 'Un brouillon prêt'}, à vérifier puis à essayer dans le simulateur. {canPublish ? 'La publication se fait depuis la vue d’ensemble.' : 'Une personne ayant le droit de publier doit ensuite les mettre en service.'}
           </Notice>
         )}
+        {pkg && all.length > 0 && all.every((d) => !d.new && !d.changes.length) && <Notice>Ce fichier est identique à la configuration en service.</Notice>}
         {pkg && all.length > 0 && (
           <>
             <p className="small">

@@ -783,6 +783,9 @@ func (s *Service) incoming(r *http.Request) ([]PublishItem, []MissingRef, error)
 	if len(in.Only) > 0 {
 		items = slices.DeleteFunc(items, func(i PublishItem) bool { return !slices.Contains(in.Only, DocKey(i.Domain, i.Key)) })
 	}
+	if len(items) == 0 {
+		return nil, nil, core.ErrBadRequest("Aucun document à importer dans cette sélection")
+	}
 	p := rbac.From(r.Context())
 	for _, it := range items {
 		if d, _ := FindDomain(it.Domain); !p.Can(d.Perm) {

@@ -53,7 +53,7 @@ const sections: { title: string; items: [string, string, () => React.ReactNode][
 export default function ConfigPage() {
   return (
     <div className="page">
-      <PageHeader title="Configuration du ticketing" subtitle="Types, workflows, délais, files, formulaires et règles. Les changements importants passent par un brouillon, puis une publication." />
+      <PageHeader title="Réglages du ticketing" subtitle="Types, workflows, délais, files, formulaires et règles. Les changements importants passent par un brouillon, puis une publication." />
       <ConfigProvider fallback={(e) => (e ? <ErrorBox error={e} /> : <Loading />)}>
         <Space />
       </ConfigProvider>
@@ -72,7 +72,7 @@ function Space() {
   const cur = sections.flatMap((s) => s.items).find(([id]) => id === section)
   return (
     <div className="config">
-      <nav className="config-nav" aria-label="Configuration du ticketing">
+      <nav className="config-nav" aria-label="Réglages du ticketing">
         <NavLink end to="/tickets/config">
           Vue d’ensemble
         </NavLink>

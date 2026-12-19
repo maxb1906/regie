@@ -9,8 +9,22 @@ import { useConfig, useUnsaved, type DocState } from './state'
 
 export const docName = (d: { domain: string; key?: string; label?: string }) => (d.domain === 'workflow' ? `Workflow « ${d.label || d.key} »` : (d.label ?? d.domain))
 
-export function Issues({ list, onPick }: { list: Issue[]; onPick?: (i: Issue) => void }) {
+/** Libellé de l'élément en cause, cherché par sa clé dans le document. */
+function nameOf(doc: any, key: string): string {
+  if (!doc || typeof doc !== 'object') return ''
+  for (const l of Object.values(doc)) {
+    const x = Array.isArray(l) && l.find((y) => y?.key === key)
+    if (x?.label) return x.label
+  }
+  return ''
+}
+
+export function Issues({ list, onPick, doc }: { list: Issue[]; onPick?: (i: Issue) => void; doc?: any }) {
   if (!list.length) return null
+  const text = (i: Issue) => {
+    const name = i.item ? nameOf(doc, i.item) : ''
+    return name && !i.message.includes(name) ? `« ${name} » : ${i.message}` : i.message
+  }
   const errors = list.filter((i) => i.level === 'error').length
   return (
     <div className={`alert alert-${errors ? 'bad' : 'warn'}`} role="status">
@@ -20,10 +34,10 @@ export function Issues({ list, onPick }: { list: Issue[]; onPick?: (i: Issue) =>
           <li key={n}>
             {onPick && i.item ? (
               <button type="button" className="link-btn" onClick={() => onPick(i)}>
-                {i.message}
+                {text(i)}
               </button>
             ) : (
-              i.message
+              text(i)
             )}
           </li>
         ))}
@@ -294,7 +308,7 @@ export function DocBar({ d, title, hint, preset = true, onPick }: { d: DocState<
       )}
       {!d.canEdit && <Notice>Lecture seule : il vous manque le droit de modifier cette partie.</Notice>}
       {s.draft && !canPublish && <Notice>Votre brouillon est prêt ? Une personne ayant le droit « Publier la configuration » doit le mettre en service.</Notice>}
-      <Issues list={d.issues} onPick={onPick} />
+      <Issues list={d.issues} onPick={onPick} doc={d.doc} />
       {dialog === 'publish' && <PublishDialog first={s} onClose={() => setDialog(null)} />}
       {dialog === 'history' && <HistoryDialog domain={s.domain} docKey={s.key} immediate={s.immediate} canEdit={d.canEdit} onClose={() => setDialog(null)} />}
       {dialog === 'changes' && (
