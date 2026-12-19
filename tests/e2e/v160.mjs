@@ -124,6 +124,10 @@ if (want('socle')) {
 
   r = await admin('GET', '/api/ticket-config/model')
   ok(r.status === 200 && Object.keys(r.data.workflow).length === 5 && ['priorities', 'lists', 'messages', 'queues', 'categories', 'sla', 'fields', 'types', 'routing', 'rules'].every((k) => r.data[k]), 'modèle complet pour les éditeurs', Object.keys(r.data ?? {}))
+  r = await admin('GET', '/api/ticket-config/refs')
+  ok(r.status === 200 && ['user', 'role', 'script', 'app', 'policy', 'webhook', 'article', 'class'].every((k) => Array.isArray(r.data[k])), 'références : des listes, même vides', r.data)
+  r = await portal('GET', '/api/portal/ticket-form')
+  ok(r.status === 200 && r.data.types.length === 1 && r.data.types[0].key === 'incident' && r.data.categories.length === 0, 'portail inchangé : seul l’incident se signale', r.data)
 
   // Listes : application immédiate, historique, conflit.
   const before = await getDoc('lists')

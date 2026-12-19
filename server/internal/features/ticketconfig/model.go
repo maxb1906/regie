@@ -80,7 +80,10 @@ type TicketType struct {
 	Variants       []Variant `json:"variants,omitempty"`
 	DefaultVariant string    `json:"default_variant,omitempty"`
 	Active         bool      `json:"active"`
-	Portal         bool      `json:"portal,omitempty"`
+	// Portal : le demandeur voit ses tickets de ce type. PortalForm : il peut aussi
+	// le choisir dans « Signaler un problème ».
+	Portal     bool `json:"portal,omitempty"`
+	PortalForm bool `json:"portal_form,omitempty"`
 	// Planned : ticket planifié (plan, fenêtre, calendrier des changements, analyse d'impact).
 	Planned  bool   `json:"planned,omitempty"`
 	Calendar string `json:"calendar,omitempty"`

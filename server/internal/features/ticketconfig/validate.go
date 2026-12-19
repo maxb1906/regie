@@ -584,6 +584,9 @@ func (k *checker) types() {
 			k.err("", "le type cible pour %s doit être planifié", x.n)
 		}
 	}
+	if t := k.c.Type(in.Portal); t != nil && !t.Portal {
+		k.warn(t.Key, "les demandeurs ne verront pas les tickets « %s » qu'ils signalent au portail", t.Label)
+	}
 }
 
 func (k *checker) routing() {

@@ -738,7 +738,7 @@ func (s *Service) refsAPI(w http.ResponseWriter, r *http.Request) {
 		"facts": FactNames, "ops": Ops, "actions": ActionKinds, "machine_actions": MachineActions, "events": TriggerEvents, "auto_events": AutoEvents,
 		"approver_kinds": ApproverKinds, "field_types": FieldTypes, "purposes": Purposes}
 	for _, k := range RefKinds {
-		out[k.Key] = slices.Sorted(maps.Keys(refs.known(k.Key)))
+		out[k.Key] = core.NonNil(slices.Sorted(maps.Keys(refs.known(k.Key))))
 	}
 	core.OK(w, out)
 }

@@ -89,7 +89,10 @@ export function TypesEditor() {
                       <ColorPick value={t.color} onChange={(color) => patch({ color })} />
                     </Group>
                     <Check label="Actif" hint="Inactif : plus de création ; les tickets existants vont jusqu’à leur clôture" checked={t.active} onChange={(active) => patch({ active })} />
-                    <Check label="Proposé au portail" checked={!!t.portal} onChange={(x) => patch({ portal: x || undefined })} />
+                    <Check label="Visible au portail" hint="Le demandeur y suit ses tickets de ce type" checked={!!t.portal} onChange={(x) => patch({ portal: x || undefined, portal_form: x ? t.portal_form : undefined })} />
+                    {t.portal && !t.planned && model.types.integrations.portal !== t.key && (
+                      <Check label="Au choix dans « Signaler un problème »" hint="Sinon, ce type n’arrive que par le catalogue ou la console" checked={!!t.portal_form} onChange={(x) => patch({ portal_form: x || undefined })} />
+                    )}
                     <Check label="Ticket planifié" hint="Plan de mise en œuvre, fenêtre, calendrier des changements et analyse d’impact ; pas de SLA" checked={!!t.planned} onChange={(x) => patch({ planned: x || undefined })} />
                     <Field label="Calendrier ouvré" hint="Pour les SLA de ce type, sauf réglage de la file ou de la politique">
                       <Select value={t.calendar ?? ''} onChange={(e) => patch({ calendar: e.target.value || undefined })} options={[none('Celui de la politique SLA'), ...opts(model.sla.calendars, t.calendar)]} />

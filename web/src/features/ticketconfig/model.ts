@@ -19,6 +19,7 @@ export interface TicketTypeDef extends Item {
   default_variant?: string
   active: boolean
   portal?: boolean
+  portal_form?: boolean
   planned?: boolean
   calendar?: string
 }

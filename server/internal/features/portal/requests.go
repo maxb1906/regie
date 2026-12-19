@@ -109,7 +109,7 @@ func (f *feature) createTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Type == "" {
 		in.Type = c.Types.Integrations.Portal
-	} else if t := c.Type(in.Type); t == nil || !t.Active || !t.Portal || t.Planned {
+	} else if !c.Reportable(c.Type(in.Type)) {
 		core.Fail(w, r, core.ErrBadRequest("Type de ticket non proposé"))
 		return
 	}

@@ -6,12 +6,19 @@ import (
 	"github.com/maxb1906/regie/server/internal/core"
 )
 
+// Reportable : type que le demandeur peut choisir dans « Signaler un problème ».
+// Le type cible du portail l'est toujours ; les autres le sont sur option, car une
+// demande passe d'ordinaire par le catalogue.
+func (c *Config) Reportable(t *TicketType) bool {
+	return t != nil && t.Active && !t.Archived && !t.Planned && (t.Key == c.Types.Integrations.Portal || t.Portal && t.PortalForm)
+}
+
 // PortalForm : partie de la configuration montrée au demandeur. Les libellés
 // internes, les règles et les champs masqués n'en sortent pas.
 func (c *Config) PortalForm() map[string]any {
 	types := []map[string]any{}
 	for _, t := range c.Types.Types {
-		if t.Active && !t.Archived && t.Portal && !t.Planned {
+		if c.Reportable(&t) {
 			types = append(types, map[string]any{"key": t.Key, "label": t.Label, "description": t.Description})
 		}
 	}

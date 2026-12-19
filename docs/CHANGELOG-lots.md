@@ -183,3 +183,30 @@ Référence : « Cadrage v2.md ». Migrations `1700` à `2500`, toutes additives
   - compteurs de tickets mis à jour sans recharger, avec un ticket créé hors de la console ;
   - « Ajouter à la CMDB » et fil d'Ariane VM › hôte › switch › onduleur ;
   - topologie : CI-groupe Proxmox, sortie d'une VM enregistrée, « Relier » en vue des services.
+
+## Version 1.6
+
+Référence : « Cadrage v1.6 - Tickets ». Plan : `docs/superpowers/plans/2026-12-19-regie-1.6.md`. Migrations `3400` à `3700`.
+
+| Lot | Contenu livré | Écarts |
+|---|---|---|
+| T1 Socle | Fonctionnalité `ticketconfig` : documents JSON versionnés par domaine (`ticket_config_versions`), brouillon, publication avec différences, historique, retour arrière, archivage avec remplaçant ; droits `tickets.config.*` dont `publish` ; rôle `ticket_config` ; préréglage « ITIL Régie » repris des réglages de la 1.5 | — |
+| T2 Types et workflows | Types, statuts rattachés à 5 catégories d'état, transitions (rôles, conditions, champs exigés, actions, automatiques), version du workflow mémorisée par ticket ; Kanban, SLA, portail, rapports, API et webhooks rebranchés sur la catégorie | — |
+| T3 Éditeur | Graphe React Flow + ELK et tableaux sur le même brouillon, vue du demandeur, problèmes signalés avant publication | Le graphe se zoome avec Ctrl + molette |
+| T4 Approbations | Étapes successives, un seul / tous / quorum, délai et issue, groupe LDAP, file, propriétaire du CI ; CAB et variantes de changement en workflows | Un changement refusé ne passe plus à « approuvé » à la main : il faut redemander l'approbation |
+| T5 Priorités et SLA | Niveaux libres, matrice par type, forçage motivé, calendriers et fériés belges, compteurs, politiques, actions de seuil | Pas d'import iCal (prévu en option) |
+| T6 Files, routage, listes | Files avec groupes LDAP et responsable, règles de routage, arbre de catégories, codes de clôture, étiquettes, sources, motifs, numérotation, délais | Pas de fenêtre de maintenance par défaut ; les périodes de gel restent dans **Changements** |
+| T7 Champs et formulaires | 11 types de champs, sections, affichage conditionnel, portail ; éditeur du catalogue avec aperçu, workflow par élément | Champs personnalisés absents des rapports PDF |
+| T8 Règles | 11 déclencheurs, 21 actions, chaîne coupée à 5, plafond horaire, journal ; actions sur le parc avec les droits de la personne qui a publié, relus à chaque exécution | — |
+| T9 Transport et simulateur | Export / import JSON (schéma versionné, champs inconnus refusés, correspondance des références, brouillons seulement), simulateur avec étapes, réinitialisation | — |
+
+### Vérifications faites (1.6)
+
+- `go vet` et `go test` du serveur ; `tsc` sans erreur ; 54 tests de la console.
+- **Non-régression : `v150.mjs` (249) et `v151.mjs` (33) passent sans modification** sur le préréglage. `v11.mjs` : 84, une seule ligne adaptée (l'ancienne route des réglages n'existe plus).
+- `v160.mjs` : 224 vérifications, toutes vertes, sur une instance vide.
+- `rbac-sweep.mjs` : 438 routes, 0 écart, session du portail comprise. Le balayage voit maintenant les routes déclarées avec `.With(…)`, ignorées jusqu'ici.
+- Mise à niveau d'une base 1.5.1 remplie : réglages et tickets identiques avant et après.
+- Navigateur : tous les écrans des réglages, graphe à la souris, catalogue, import, simulateur, portail ; thème sombre et largeur mobile sur une partie des écrans.
+- Correctifs issus de ces essais : import qui n'importait rien, écran Catégories blanc sans article, choix de type ajouté à tort au formulaire du portail.
+- Non essayé : envoi réel des e-mails, groupes LDAP sur un vrai annuaire, action sur une vraie machine lancée par une règle.

@@ -20,7 +20,7 @@ type Change struct {
 var fieldLabels = map[string]string{
 	"types": "Types", "integrations": "Types cibles", "statuses": "Statuts", "transitions": "Transitions", "label": "Libellé",
 	"plural": "Pluriel", "description": "Description", "prefix": "Préfixe", "format": "Format", "yearly_reset": "Remise à zéro annuelle", "icon": "Icône",
-	"color": "Couleur", "workflow": "Workflow", "variants": "Variantes", "default_variant": "Variante par défaut", "active": "Actif", "portal": "Portail",
+	"color": "Couleur", "workflow": "Workflow", "variants": "Variantes", "default_variant": "Variante par défaut", "active": "Actif", "portal": "Portail", "portal_form": "Proposé dans « Signaler un problème »",
 	"planned": "Planifié", "calendar": "Calendrier", "public": "Libellé public", "category": "Catégorie", "purpose": "Rôle technique", "initial": "Initial",
 	"final": "Final", "pause": "Pause SLA", "kanban": "Kanban", "approval": "Approbation", "from": "De", "to": "Vers", "menu": "Menu", "auto_only": "Automatique",
 	"roles": "Rôles", "conditions": "Conditions", "unmet_message": "Message si non remplies", "hide_unmet": "Masquer si non remplies", "required": "Obligatoire",
