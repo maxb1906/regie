@@ -242,7 +242,7 @@ func (f *feature) delayRules(ctx context.Context) {
 		rows, err := f.d.DB.Query(ctx, `SELECT * FROM (SELECT t.id::text AS id, `+since+` AS at FROM tickets t
 				WHERE t.status_category<>'closed' AND (cardinality($2::text[])=0 OR t.type=ANY($2))) x
 			WHERE x.at <= now() - make_interval(hours => $1) AND NOT EXISTS (SELECT 1 FROM ticket_rule_runs y WHERE y.ticket_id::text=x.id AND y.rule_key=$3 AND y.anchor=x.at)
-			ORDER BY x.at LIMIT 500`, r.Trigger.Hours, core.NonNil(r.Types), r.Key)
+			ORDER BY x.at LIMIT 5000`, r.Trigger.Hours, core.NonNil(r.Types), r.Key)
 		if err != nil {
 			f.d.Log.Warn("règle à délai", "règle", r.Label, "err", err)
 			continue

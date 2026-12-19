@@ -92,6 +92,18 @@ func (s *Service) RequesterChoices(ctx context.Context, t Ticket) []tc.Choice {
 	})
 }
 
+// AwaitsRequester : le ticket attend-il une réponse du demandeur ? Oui si une
+// réponse de sa part le ferait sortir d'un statut d'attente.
+func (s *Service) AwaitsRequester(ctx context.Context, t Ticket) bool {
+	w := s.f.workflow(ctx, &t)
+	if w == nil || t.StatusCategory != tc.CatWaiting {
+		return false
+	}
+	return slices.ContainsFunc(w.Transitions, func(x tc.Transition) bool {
+		return x.Applies(w, t.Status) && slices.ContainsFunc(x.Auto, func(a tc.AutoTrigger) bool { return a.Event == "requester_reply" })
+	})
+}
+
 // RequesterMove : transition déclenchée par le demandeur.
 func (s *Service) RequesterMove(ctx context.Context, t Ticket, key string) error {
 	for _, c := range s.RequesterChoices(ctx, t) {

@@ -250,7 +250,7 @@ func (f *feature) vote(ctx context.Context, t Ticket, userID, username, decision
 		return "", core.ErrBadRequest("Décision invalide")
 	}
 	comment = strings.TrimSpace(comment)
-	if decision == "rejected" && comment == "" && t.Planned {
+	if decision == "rejected" && comment == "" {
 		return "", core.ErrBadRequest("Motivez le refus")
 	}
 	var r *approvalRow

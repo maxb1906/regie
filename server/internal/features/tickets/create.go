@@ -232,6 +232,11 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 	// Les champs obligatoires valent pour une saisie humaine, pas pour un ticket
 	// ouvert par Régie elle-même.
 	typed := !in.Derived && (portal || (actor.UserID != "" && !slices.Contains(reservedSources, in.Source)))
+	if typed {
+		if err := f.checkCategory(t.CategoryKey, t.Type); err != nil {
+			return Ticket{}, err
+		}
+	}
 	vals, _, err := c.CleanFields(typ.Key, t.CategoryKey, nil, in.Custom, portal, typed, facts)
 	if err != nil {
 		return Ticket{}, core.ErrBadRequest(err.Error())
@@ -405,4 +410,22 @@ func (f *feature) checkRefs(ctx context.Context, ticketID string, vals, input ma
 		}
 	}
 	return nil
+}
+
+// customLabels : noms des comptes, contacts, CI et fichiers désignés par des champs personnalisés.
+func (f *feature) customLabels(ctx context.Context, t Ticket) map[string]string {
+	out := map[string]string{}
+	queries := map[string]string{"user": `SELECT coalesce(nullif(display_name,''), username) FROM users`, "contact": `SELECT name FROM contacts`,
+		"ci": `SELECT name FROM cis`, "file": `SELECT file_name FROM ticket_attachments`}
+	for k, v := range t.Custom {
+		fl := f.cfg().Field(k)
+		if fl == nil || queries[fl.Type] == "" {
+			continue
+		}
+		var name string
+		if f.d.DB.QueryRow(ctx, queries[fl.Type]+` WHERE id::text=$1`, tc.Str(v)).Scan(&name) == nil {
+			out[k] = name
+		}
+	}
+	return out
 }

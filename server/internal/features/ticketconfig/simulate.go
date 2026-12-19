@@ -300,8 +300,21 @@ func (s *sim) rules(ev Event, depth int) {
 			s.runs++
 			s.frame.Rules[at].Actions = s.apply(r.Actions, depth)
 			if r.Stop {
+				s.skipped(ev, r.Label, i+1, depth)
 				return
 			}
+		}
+	}
+}
+
+// skipped liste les règles qui auraient répondu sans l'arrêt demandé par une autre.
+func (s *sim) skipped(ev Event, by string, from, depth int) {
+	if depth > 0 {
+		return
+	}
+	for _, r := range s.c.Rules.Rules[from:] {
+		if ok, _ := r.Matches(ev, s.f); ok {
+			s.frame.Rules = append(s.frame.Rules, SimRule{Key: r.Key, Label: r.Label, Reason: "arrêt demandé par « " + by + " »"})
 		}
 	}
 }

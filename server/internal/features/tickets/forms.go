@@ -236,19 +236,18 @@ func (f *feature) storeItem(ctx context.Context, id string, in CatalogItem) (str
 // ---------- Administration ----------
 
 func (f *feature) registerCatalogAdmin(r chi.Router) {
-	const base = "/api/tickets/catalog"
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.RequireAny("settings.admin", "tickets.config.forms"))
-		r.Post(base+"/draft", f.saveCatalogDraft)
-		r.Put(base+"/{id}/draft", f.saveCatalogDraft)
-		r.Delete(base+"/{id}/draft", f.discardCatalogDraft)
+		r.Post("/api/tickets/catalog/draft", f.saveCatalogDraft)
+		r.Put("/api/tickets/catalog/{id}/draft", f.saveCatalogDraft)
+		r.Delete("/api/tickets/catalog/{id}/draft", f.discardCatalogDraft)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(rbac.RequireAny("settings.admin", tc.PermPublish))
-		r.Post(base, f.saveCatalogItem)
-		r.Put(base+"/{id}", f.saveCatalogItem)
-		r.Post(base+"/{id}/publish", f.publishCatalogDraft)
-		r.Delete(base+"/{id}", f.deleteCatalogItem)
+		r.Post("/api/tickets/catalog", f.saveCatalogItem)
+		r.Put("/api/tickets/catalog/{id}", f.saveCatalogItem)
+		r.Post("/api/tickets/catalog/{id}/publish", f.publishCatalogDraft)
+		r.Delete("/api/tickets/catalog/{id}", f.deleteCatalogItem)
 	})
 }
 

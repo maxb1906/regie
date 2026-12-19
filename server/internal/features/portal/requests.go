@@ -30,7 +30,7 @@ func dummyVerify(pw string) {
 func publicTicket(t tickets.Ticket) map[string]any {
 	return map[string]any{
 		"id": t.ID, "ref": t.Ref, "type": t.Type, "title": t.Title, "description": t.Description, "status": t.Status,
-		"status_label": t.StatusPublic, "status_category": t.StatusCategory, "status_color": t.StatusColor, "type_label": t.TypeLabel, "priority": t.Priority, "priority_label": t.PriorityLabel, "category": t.Category, "assignee_name": t.AssigneeName,
+		"status_label": t.StatusPublic, "status_category": t.StatusCategory, "status_purpose": t.StatusPurpose, "status_color": t.StatusColor, "type_label": t.TypeLabel, "priority": t.Priority, "priority_label": t.PriorityLabel, "category": t.Category, "assignee_name": t.AssigneeName,
 		"catalog_item_name": t.CatalogItemName, "approval_state": t.ApprovalState, "resolution": t.Resolution,
 		"created_at": t.CreatedAt, "updated_at": t.UpdatedAt, "resolved_at": t.ResolvedAt, "closed_at": t.ClosedAt,
 	}
@@ -56,7 +56,9 @@ func (f *feature) listTickets(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(l))
 	for _, t := range l {
-		out = append(out, publicTicket(t))
+		x := publicTicket(t)
+		x["needs_reply"] = s.AwaitsRequester(r.Context(), t)
+		out = append(out, x)
 	}
 	core.OK(w, out)
 }

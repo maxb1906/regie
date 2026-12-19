@@ -36,7 +36,7 @@ function routes() {
       const p = join(d, e.name)
       if (e.isDirectory()) walk(p)
       else if (e.name.endsWith('.go') && !e.name.endsWith('_test.go')) {
-        for (const m of readFileSync(p, 'utf8').matchAll(/r\.(Get|Post|Put|Delete|Patch)\("(\/api[^"]*)"/g)) out.add(`${m[1].toUpperCase()} ${m[2]}`)
+        for (const m of readFileSync(p, 'utf8').matchAll(/r(?:\.With\(.*\))?\.(Get|Post|Put|Delete|Patch)\("(\/api[^"]*)"/g)) out.add(`${m[1].toUpperCase()} ${m[2]}`)
       }
     }
   }

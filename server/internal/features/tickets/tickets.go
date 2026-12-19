@@ -321,6 +321,7 @@ func (f *feature) getTicket(w http.ResponseWriter, r *http.Request) {
 	out["children"] = children
 	out["transitions"] = f.choices(ctx, t, f.who(ctx, &t))
 	out["sla_clocks"] = f.slaClocks(ctx, t.ID)
+	out["custom_labels"] = f.customLabels(ctx, t)
 	out["rule_runs"] = f.ruleRuns(ctx, t.ID)
 	if t.Planned {
 		out["conflicts"] = f.changeConflicts(ctx, t)

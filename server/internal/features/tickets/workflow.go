@@ -329,6 +329,18 @@ func (f *feature) resolveCategory(v string) (key, label string) {
 	return "", v
 }
 
+// checkCategory refuse à la saisie une catégorie archivée ou réservée à d'autres types.
+func (f *feature) checkCategory(key, typ string) error {
+	c := f.cfg().Category(key)
+	if key == "" || c == nil {
+		return nil
+	}
+	if c.Archived || (len(c.Types) > 0 && !slices.Contains(c.Types, typ)) {
+		return core.ErrBadRequest("La catégorie « " + c.Label + " » n'est pas proposée pour ce type de ticket")
+	}
+	return nil
+}
+
 // queueByID lit une file et sa configuration.
 func (f *feature) queueByID(ctx context.Context, id string) (key, name string, err error) {
 	var k *string
@@ -496,8 +508,8 @@ func (s *Service) Update(ctx context.Context, t Ticket, in UpdateInput) error {
 	if in.Category != nil {
 		key, label := f.resolveCategory(*in.Category)
 		if label != t.Category || key != t.CategoryKey {
-			if cat := c.Category(key); key != "" && cat != nil && len(cat.Types) > 0 && !slices.Contains(cat.Types, t.Type) {
-				return core.ErrBadRequest("Cette catégorie ne concerne pas ce type de ticket")
+			if err := f.checkCategory(key, t.Type); err != nil {
+				return err
 			}
 			e.set("category", label)
 			e.set("category_key", key)
