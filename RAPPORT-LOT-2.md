@@ -32,7 +32,7 @@ Branche `lot/2`, partie de `1bdf3da`.
   - **Aucune écriture en base** : vérifié sur l'instance réelle (voir Tests).
 
 ## Tests
-- `go test ./internal/features/studio/` : 15 tests de ce lot, tous passés. Il y a un test par règle, plus des cas de boucle, d'ordre, de demande vide et de 404.
+- `go test ./internal/features/studio/` : 16 tests de ce lot, tous passés. Il y a un test par règle, plus des cas de boucle, d'ordre, de demande vide et de 404.
   - Contrôle des tests : en inversant le sens de `depends_on`, 3 tests échouent ; en retirant la règle « un onduleur tient », 5 tests échouent.
 - Avec la migration `3800_studio.sql` et `all.go` posés localement :
   - `gofmt -l` sur mes deux fichiers : rien ;
