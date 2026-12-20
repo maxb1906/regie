@@ -243,6 +243,7 @@ func isUPS(d *Device) bool {
 }
 
 // passive : forme qui ne consomme rien de notable, ou qui ne fait que transmettre.
+// Sa consommation n'est jamais comptée, même saisie.
 func passive(d *Device) bool {
 	return d.Face.Form == FormUPS || d.Face.Form == FormPDU || d.Face.Form == FormPatch
 }
@@ -444,12 +445,14 @@ func (g *simScene) upsLoad(on, cutCables map[string]bool) (map[string]float64, m
 		d := g.byID[cur]
 		demand := received[cur]
 		miss := unknown[cur]
-		if !passive(d) {
-			if d.PowerW != nil {
-				demand += float64(max(*d.PowerW, 0))
-			} else {
-				miss = union(miss, map[string]bool{cur: true})
-			}
+		switch {
+		case passive(d):
+		case d.PowerW != nil:
+			demand += float64(max(*d.PowerW, 0))
+		case len(g.powerOut[cur]) == 0:
+			// Un appareil qui en alimente d'autres sans consommation saisie est
+			// une multiprise dont la forme n'est pas choisie : rien ne manque.
+			miss = union(miss, map[string]bool{cur: true})
 		}
 		sources := feeds(cur)
 		for _, c := range sources {

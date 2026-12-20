@@ -241,7 +241,9 @@ func TestSimulateUPSRuntime(t *testing.T) {
 	sw := sdev("sw", "network", "switch", FormSwitch)
 	sw.PowerW = ip(35)
 	s := Scene{
-		Devices: []Device{ups, sdev("pdu", "peripheral", "", FormPDU), srv, nas, sw},
+		// La multiprise a gardé la forme générique : elle alimente d'autres
+		// appareils, sa consommation non saisie ne manque pas.
+		Devices: []Device{ups, sdev("pdu", "peripheral", "", ""), srv, nas, sw},
 		// Le serveur a ses deux alimentations sur la même multiprise.
 		Cables: []Cable{spow("p1", "ups", "pdu"), spow("p2", "pdu", "srv"), spow("p3", "pdu", "srv"), spow("p4", "ups", "nas"), spow("p5", "pdu", "sw")},
 	}
