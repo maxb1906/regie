@@ -27,12 +27,21 @@ export interface CableRoute {
   d: { a: string; body: string; b: string }
   /** Milieu du plus long segment hors des appareils : place d'un repère. */
   mark: Point
+  /**
+   * Finesse, de MIN_SCALE à 1, commune à toute la scène : quand un montant est
+   * trop chargé, tous les câbles s'affinent. Leur épaisseur relative, qui aide à
+   * reconnaître le type, est gardée.
+   */
+  scale: number
 }
 
 /** Écart normal entre deux câbles parallèles. */
 export const PITCH = 9
 /** Écart normal sous le plan de travail et sous le sol, où la place ne manque pas. */
 const WIDE_PITCH = 14
+/** En dessous de cet écart, les câbles doivent s'affiner pour rester séparés. */
+const FULL_PITCH = 8
+const MIN_SCALE = 0.45
 /** Rayon normal des coins. */
 const RADIUS = 14
 /** Distance entre le bord de la baie (ou du plan) et la première voie verticale. */
@@ -44,7 +53,9 @@ const BENCH_INSET = 60, BENCH_SPAN = 300
 /** Sous le sol : idem. */
 const FLOOR_INSET = 30, FLOOR_SPAN = 180
 /** Bande laissée aux câbles le long du bord d'un appareil en baie. */
-const EDGE_MIN = 9, EDGE_MAX = 30, EDGE_INSET = 4
+const EDGE_MIN = 7, EDGE_MAX = 30, EDGE_INSET = 4
+/** Écart souhaité dans cette bande, quitte à mordre un peu sur les ports. */
+const EDGE_PITCH = 5.5
 /** Deux câbles mis bout à bout sur une même voie gardent cet écart. */
 const CLEARANCE = 12
 /** Sortir à gauche fait passer sous le nom de l'appareil : réservé aux longs détours évités. */
@@ -231,11 +242,15 @@ export function routeCables(scene: StudioScene, g: SceneGeometry): CableRoute[] 
     const { box } = end
     const limit = edge === 'top' ? box.y : box.y + box.h
     const rects = rectsOf(end)
-    let room = EDGE_MAX
+    // free : sans toucher aux ports ; most : sans atteindre leur centre.
+    let free = EDGE_MAX
+    let most = EDGE_MAX
     for (const r of [...rects.front.values(), ...rects.rear.values()]) {
-      room = Math.min(room, (edge === 'top' ? r.y - limit : limit - r.y - r.h) - 2)
+      const gap = edge === 'top' ? r.y - limit : limit - r.y - r.h
+      free = Math.min(free, gap - 2)
+      most = Math.min(most, gap + r.h / 2 - 4)
     }
-    room = Math.max(EDGE_MIN, room)
+    const room = Math.max(EDGE_MIN, free, Math.min(most, EDGE_INSET + (strip.length - 1) * EDGE_PITCH))
     const run = (l: Lead) => (l.exit === 'right' ? box.x + box.w - l.x : l.x - box.x)
     // Le parcours le plus court reste au plus près des ports : les descentes ne
     // coupent pas les autres câbles.
@@ -268,11 +283,14 @@ export function routeCables(scene: StudioScene, g: SceneGeometry): CableRoute[] 
     return { a: shared, b: shared }
   })
   const trunkX = new Map<string, Map<string, number>>()
+  let tightest = PITCH
   for (const [key, items] of trunks) {
     const [exit, rack] = key.split(' ')
     const start = exit === 'bench' ? benchFoot : trunkStart(Number(rack), exit as Exit)
     const sign = exit === 'right' ? 1 : -1
-    trunkX.set(key, new Map([...allocateLanes(items, TRUNK_SPAN)].map(([id, off]) => [id, start + sign * off])))
+    const lanes = allocateLanes(items, TRUNK_SPAN)
+    for (const off of lanes.values()) if (off > 0) tightest = Math.min(tightest, off)
+    trunkX.set(key, new Map([...lanes].map(([id, off]) => [id, start + sign * off])))
   }
 
   // ---------- 4. Faisceaux horizontaux : sous le plan et sous le sol ----------
@@ -295,6 +313,7 @@ export function routeCables(scene: StudioScene, g: SceneGeometry): CableRoute[] 
 
   // ---------- 5. Assemblage ----------
 
+  const scale = Math.max(MIN_SCALE, Math.min(1, tightest / FULL_PITCH))
   return plans.map((p, i) => {
     const { id } = p.cable
     const benchY = benchTop + (benchLane.get(id) ?? 0)
@@ -326,7 +345,7 @@ export function routeCables(scene: StudioScene, g: SceneGeometry): CableRoute[] 
       cable: p.cable,
       label: `${p.a.device.label} · ${portLabel(p.a)} → ${p.b.device.label} · ${portLabel(p.b)}`,
       sideA: p.a.side, sideB: p.b.side,
-      points,
+      points, scale,
       ...draw(points, points.indexOf(cutA), points.indexOf(cutB)),
     }
   })
