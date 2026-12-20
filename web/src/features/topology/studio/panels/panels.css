@@ -1,0 +1,452 @@
+/* Panneaux du studio de topologie (1.7) : catalogue, inspecteur, bandeau.
+   Un panneau remplit la place que lui donne StudioView : la largeur, la position
+   et le tiroir des petits écrans se règlent là-bas. */
+
+.studio-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.studio-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-panel-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.studio-panel-head .icon-btn {
+  flex: none;
+  margin: -3px 0;
+}
+.studio-panel-title {
+  min-width: 0;
+}
+.studio-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.studio-panel-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.studio-panel .kv-row {
+  grid-template-columns: minmax(96px, 38%) 1fr;
+  padding: 5px 0;
+}
+.studio-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+.studio-title-note {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.studio-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.studio-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.studio-links {
+  display: flex;
+  gap: 16px;
+}
+
+.studio-list,
+.studio-plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.studio-plain-list > li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.studio-plain-list > li:last-child {
+  border-bottom: 0;
+}
+.studio-plain {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+/* ---------- Catalogue ---------- */
+
+.studio-cat-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-cat-body {
+  padding: 6px;
+  gap: 6px;
+}
+.studio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.studio-chip {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.studio-chip:hover {
+  background: var(--surface-2);
+}
+.studio-chip[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.studio-chip-n {
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.studio-cat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.studio-cat-item:hover {
+  background: var(--surface-2);
+}
+.studio-cat-drag {
+  cursor: grab;
+  user-select: none;
+}
+.studio-cat-drag:active {
+  cursor: grabbing;
+}
+.studio-cat-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.studio-cat-item:hover .studio-cat-icon {
+  background: var(--surface-3);
+}
+.studio-cat-text {
+  flex: 1;
+  min-width: 0;
+}
+.studio-cat-name,
+.studio-cat-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-cat-name {
+  font-weight: 500;
+}
+.studio-cat-sub {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* ---------- Inspecteur ---------- */
+
+.studio-ports {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.studio-ports-title {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.studio-ports-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 32px);
+  gap: 4px;
+}
+/* État par la couleur ET par la forme : fond plein et liseré épais (actif), cadre
+   vide (inactif), cadre en tirets (inconnu). La barre du bas dit « câblé ». */
+.studio-port {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+button.studio-port {
+  cursor: pointer;
+}
+button.studio-port:hover {
+  border-color: var(--accent);
+}
+.studio-port-up {
+  border: 2px solid var(--ok);
+  background: color-mix(in srgb, var(--ok) 20%, var(--surface));
+  color: var(--text);
+}
+.studio-port-unknown {
+  border-style: dashed;
+}
+.studio-port-used {
+  color: var(--text);
+  font-weight: 600;
+}
+.studio-port-used::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.studio-port-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.studio-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.studio-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.studio-legend .studio-port {
+  width: 16px;
+  height: 14px;
+}
+.studio-legend .studio-port-used::after {
+  left: 2px;
+  right: 2px;
+  bottom: 1px;
+}
+
+.studio-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.studio-link:hover {
+  background: var(--surface-2);
+}
+.studio-link-hidden {
+  color: var(--muted);
+}
+.studio-link-port {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+.studio-link-to {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-link .badge {
+  flex: none;
+}
+/* Même repère que la légende : trait plein (cuivre), double (fibre), tirets (alimentation). */
+.studio-media {
+  flex: none;
+  width: 14px;
+  border-top: 3px solid var(--info);
+}
+.studio-media-fiber {
+  border-top: 5px double var(--warn);
+}
+.studio-media-power {
+  border-top: 3px dashed var(--neutral);
+}
+
+.studio-ends {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.studio-end {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.studio-end-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.studio-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.studio-form .studio-title {
+  margin: 4px 0 -4px;
+}
+.studio-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.studio-form-grid .field-wide {
+  grid-column: 1 / -1;
+}
+.studio-form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Bandeau ---------- */
+
+.studio-live {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+/* Le trait de gauche, décalé d'un pixel, disparaît en début de ligne. */
+.studio-live-item {
+  flex: 1 1 auto;
+  padding: 7px 14px;
+  margin-left: -1px;
+  border-left: 1px solid var(--line);
+}
+.studio-live dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.studio-live dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.studio-live-value {
+  font-size: 1.1rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.studio-live-of {
+  color: var(--muted);
+  font-weight: 400;
+}
+.studio-live-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.studio-live-ok .studio-live-value {
+  color: var(--ok-text);
+}
+.studio-live-warn .studio-live-value {
+  color: var(--warn-text);
+}
+.studio-live-bad .studio-live-value {
+  color: var(--bad-text);
+}
+
+.studio-chip:focus-visible,
+.studio-cat-item:focus-visible,
+.studio-port:focus-visible,
+.studio-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.studio-ports + .studio-hint {
+  margin-top: 8px;
+}
+.studio-panel .empty {
+  padding: 24px 8px;
+}
+.studio-panel .empty-title {
+  font-size: 1.05rem;
+}
