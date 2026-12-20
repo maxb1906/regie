@@ -1,0 +1,120 @@
+/* Câbles du studio de topologie (1.7). Largeurs en millimètres, sauf les traits
+   en non-scaling-stroke, en pixels à l'écran. */
+
+.studio-cable-all,
+.studio-cable-active {
+  pointer-events: none;
+}
+.studio-cable-all {
+  transition: opacity 0.12s;
+}
+.studio-cable-faded {
+  opacity: 0.28;
+}
+
+/* Type : couleur ET épaisseur, plus un cœur clair pour la fibre. */
+.studio-cable {
+  --cable: var(--info-text);
+  --cable-w: calc(5px * var(--studio-cable-scale, 1));
+  fill: none;
+  stroke-linejoin: round;
+}
+.studio-cable-fiber {
+  --cable: var(--ok-text);
+}
+.studio-cable-power {
+  --cable: var(--warn-text);
+  --cable-w: calc(7px * var(--studio-cable-scale, 1));
+}
+.studio-cable-conflict {
+  --cable: var(--bad);
+}
+
+.studio-cable-edge {
+  stroke: var(--surface);
+  stroke-width: calc(var(--cable-w) + 2.4px * var(--studio-cable-scale, 1));
+}
+.studio-cable-line {
+  stroke: var(--cable);
+  stroke-width: var(--cable-w);
+}
+.studio-cable-min {
+  stroke: var(--cable);
+  stroke-width: 1.25px;
+  vector-effect: non-scaling-stroke;
+}
+.studio-cable-core {
+  stroke: var(--surface);
+  stroke-width: calc(1.2px * var(--studio-cable-scale, 1));
+  stroke-opacity: 0.75;
+}
+
+/* Conflit : longs tirets rouges et « ! ». Perte : pointillé atténué et croix.
+   Les tirets gardent leur taille à l'écran, sur un fond pâle à l'échelle. */
+.studio-cable-soft {
+  stroke-opacity: 0.3;
+}
+.studio-cable-dash {
+  stroke: var(--cable);
+  stroke-width: 2.5px;
+  stroke-dasharray: 8 5;
+  vector-effect: non-scaling-stroke;
+}
+.studio-cable-lost .studio-cable-dash {
+  stroke-dasharray: 3 5;
+  stroke-opacity: 0.6;
+}
+.studio-cable-lost .studio-cable-soft {
+  stroke-opacity: 0.15;
+}
+.studio-cable-mark circle {
+  fill: var(--surface);
+  stroke: var(--cable);
+  stroke-width: 2.5px;
+}
+.studio-cable-mark path {
+  stroke: var(--cable);
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+
+/* Branché sur l'autre face. */
+.studio-cable-behind {
+  opacity: 0.32;
+}
+.studio-cable-plug {
+  fill: var(--cable);
+  stroke: var(--surface);
+  stroke-width: 0.9px;
+}
+
+/* Comme les traits : une largeur minimale à l'écran, une autre à l'échelle. */
+.studio-cable-halo {
+  stroke: var(--cable);
+  stroke-width: calc(var(--cable-w) + 10px);
+  opacity: 0.35;
+}
+.studio-cable-halo-focus {
+  stroke: var(--text);
+  opacity: 0.42;
+}
+.studio-cable-halo-min {
+  stroke-width: 10px;
+  vector-effect: non-scaling-stroke;
+}
+
+.studio-cable-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: calc(7px * var(--studio-cable-scale, 1));
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.studio-cable-hit-min {
+  stroke-width: 12px;
+  vector-effect: non-scaling-stroke;
+}
+/* Le halo remplace l'anneau de focus global, sans effet sur un tracé SVG. */
+.studio-cable-hit:focus {
+  outline: none;
+}
