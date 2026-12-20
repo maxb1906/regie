@@ -1,0 +1,339 @@
+/* Façades du studio de topologie (1.7). Les carrosseries gardent la même teinte dans
+   les deux thèmes (surfaces « rideau » de la charte). Un filet plus clair que la
+   carrosserie la détache d'un fond sombre ; les teintes claires ont un filet foncé. */
+
+.studio-face {
+  --sf-hole: color-mix(in srgb, var(--rideau) 45%, black);
+  --sf-metal: color-mix(in srgb, var(--rideau-text) 75%, var(--rideau));
+  font-family: var(--font-ui);
+  user-select: none;
+}
+.studio-face-dark {
+  --sf-body: var(--rideau-2);
+  --sf-ink: color-mix(in srgb, var(--rideau-text) 35%, white);
+  --sf-soft: var(--rideau-text);
+  --sf-edge: color-mix(in srgb, var(--rideau-2) 62%, var(--rideau-text));
+  --sf-part: color-mix(in srgb, var(--rideau-2) 78%, var(--rideau-text));
+  --sf-vent: var(--sf-hole);
+}
+.studio-face-mid {
+  --sf-body: color-mix(in srgb, var(--rideau-2) 72%, var(--rideau-text));
+  --sf-ink: white;
+  --sf-soft: color-mix(in srgb, var(--rideau-text) 50%, white);
+  --sf-edge: color-mix(in srgb, var(--rideau-2) 42%, var(--rideau-text));
+  --sf-part: color-mix(in srgb, var(--rideau-2) 55%, var(--rideau-text));
+  --sf-vent: color-mix(in srgb, var(--rideau) 80%, black);
+}
+.studio-face-light {
+  --sf-body: color-mix(in srgb, var(--rideau-text) 92%, var(--rideau-2));
+  --sf-ink: color-mix(in srgb, var(--rideau) 80%, black);
+  --sf-soft: color-mix(in srgb, var(--rideau-2) 82%, var(--rideau-text));
+  --sf-edge: color-mix(in srgb, var(--rideau-text) 60%, var(--rideau-2));
+  --sf-part: color-mix(in srgb, var(--rideau-text) 80%, var(--rideau-2));
+  --sf-vent: color-mix(in srgb, var(--rideau-text) 45%, var(--rideau-2));
+}
+
+/* ---------- Châssis ---------- */
+
+.studio-face-body {
+  fill: var(--sf-body);
+  stroke: var(--sf-edge);
+  stroke-width: 1.2;
+}
+.studio-face-side-rear .studio-face-body {
+  fill: color-mix(in srgb, var(--sf-body) 86%, var(--rideau));
+}
+.studio-face-ear {
+  fill: color-mix(in srgb, var(--rideau-2) 84%, var(--rideau-text));
+  stroke: color-mix(in srgb, var(--rideau-2) 60%, var(--rideau-text));
+  stroke-width: 1;
+}
+.studio-face-screw {
+  fill: var(--sf-hole);
+  stroke: var(--sf-metal);
+  stroke-width: 0.9;
+}
+.studio-face-recess,
+.studio-face-portbay {
+  fill: var(--sf-hole);
+}
+.studio-face-portbay {
+  opacity: 0.55;
+}
+.studio-face-part {
+  fill: var(--sf-part);
+  stroke: var(--sf-edge);
+  stroke-width: 0.7;
+}
+.studio-face-plate {
+  fill: color-mix(in srgb, var(--sf-body) 88%, var(--sf-part));
+  stroke: var(--sf-edge);
+  stroke-width: 0.8;
+}
+.studio-face-metal,
+.studio-face-handle {
+  fill: var(--sf-metal);
+}
+.studio-face-groove {
+  fill: var(--sf-hole);
+  stroke: var(--sf-hole);
+  opacity: 0.6;
+}
+.studio-face-vent {
+  fill: none;
+  stroke: var(--sf-vent);
+  stroke-linecap: round;
+}
+.studio-face-tray {
+  fill: color-mix(in srgb, var(--rideau) 78%, var(--rideau-text));
+  stroke: var(--sf-hole);
+  stroke-width: 0.8;
+}
+.studio-face-tray ~ .studio-face-vent {
+  stroke: var(--sf-hole);
+}
+.studio-face-led-off {
+  fill: var(--sf-hole);
+  stroke: var(--sf-metal);
+  stroke-width: 0.4;
+}
+.studio-face-blade {
+  fill: none;
+  stroke: color-mix(in srgb, var(--rideau-2) 75%, var(--rideau-text));
+  stroke-linecap: round;
+}
+.studio-face-wire {
+  fill: none;
+  stroke: var(--sf-metal);
+  stroke-width: 0.9;
+  opacity: 0.75;
+}
+.studio-face-glyph {
+  fill: none;
+  stroke: var(--sf-soft);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.studio-face-glyph-fill {
+  fill: var(--sf-soft);
+}
+.studio-face-glass .studio-face-glyph {
+  stroke: var(--rideau-text);
+}
+.studio-face-glass .studio-face-glyph-fill {
+  fill: var(--rideau-text);
+}
+.studio-face-halo {
+  fill: none;
+  stroke: var(--sf-edge);
+}
+/* Terre cuite : teinte fixe, ce n'est pas un état. */
+.studio-face-brick {
+  fill: #a8674c;
+}
+.studio-face-mortar {
+  fill: none;
+  stroke: var(--sf-hole);
+}
+.studio-face-paper {
+  fill: white;
+  stroke: var(--sf-edge);
+  stroke-width: 0.5;
+}
+.studio-face-print,
+.studio-face-pins {
+  fill: none;
+  stroke: var(--sf-metal);
+}
+.studio-face-screen {
+  fill: var(--sf-hole);
+  stroke: var(--sf-edge);
+  stroke-width: 1;
+}
+/* Cristaux liquides : teinte fixe, ce n'est pas un état. */
+.studio-face-lcd {
+  fill: none;
+  stroke: #7dd3fc;
+  stroke-linecap: round;
+}
+.studio-face-lcd-fill,
+.studio-face-lcd-text {
+  fill: #7dd3fc;
+}
+.studio-face-lcd-text {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+/* ---------- Ports ---------- */
+
+.studio-face-hit {
+  fill: transparent;
+}
+.studio-face-jack {
+  fill: color-mix(in srgb, var(--rideau-2) 70%, var(--rideau-text));
+  stroke: var(--sf-metal);
+  stroke-width: 1.2;
+}
+.studio-face-cavity {
+  fill: var(--sf-hole);
+}
+/* Dorure des contacts : teinte fixe, ce n'est pas un état. */
+.studio-face-contacts {
+  fill: none;
+  stroke: #d4a72c;
+  stroke-width: 0.9;
+}
+.studio-face-prongs {
+  fill: none;
+  stroke: var(--rideau-text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.studio-face-earth {
+  fill: var(--rideau-text);
+}
+.studio-face-port-text {
+  fill: var(--rideau-text);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.studio-face-bar {
+  stroke: var(--neutral);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.studio-face-up .studio-face-cavity,
+.studio-face-up .studio-face-lamp {
+  fill: var(--ok);
+}
+.studio-face-up .studio-face-jack {
+  stroke: var(--ok);
+}
+.studio-face-up .studio-face-contacts,
+.studio-face-up .studio-face-prongs {
+  stroke: var(--sf-hole);
+}
+.studio-face-up .studio-face-earth,
+.studio-face-up .studio-face-port-text {
+  fill: var(--sf-hole);
+}
+.studio-face-unknown.studio-face-data .studio-face-jack {
+  stroke-dasharray: 3 2.2;
+}
+.studio-face-uplink {
+  fill: var(--info);
+  stroke: var(--sf-hole);
+  stroke-width: 0.7;
+}
+.studio-face-dimmed {
+  opacity: 0.2;
+}
+.studio-face-ring,
+.studio-face-ring-under {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2.2;
+}
+.studio-face-live {
+  cursor: pointer;
+  outline: none;
+}
+.studio-face-live:hover .studio-face-ring {
+  stroke: color-mix(in srgb, var(--accent) 60%, white);
+}
+.studio-face-live:focus-visible .studio-face-ring-under,
+.studio-face-active .studio-face-ring-under {
+  stroke: white;
+  stroke-width: 5;
+}
+.studio-face-live:focus-visible .studio-face-ring,
+.studio-face-active .studio-face-ring {
+  stroke: var(--accent);
+  stroke-width: 2.6;
+}
+.studio-face-active .studio-face-ring {
+  fill: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ---------- Nom et états ---------- */
+
+.studio-face-label {
+  pointer-events: none;
+}
+.studio-face-name {
+  fill: var(--sf-ink);
+  font-weight: 600;
+}
+.studio-face-ip {
+  fill: var(--sf-soft);
+  font-family: var(--mono);
+}
+.studio-face-online .studio-face-dot,
+.studio-face-glow {
+  fill: var(--ok);
+}
+.studio-face-glow {
+  opacity: 0.35;
+}
+.studio-face-dark-lamp .studio-face-dot {
+  fill: none;
+  stroke: var(--sf-soft);
+}
+.studio-face-tag-text {
+  fill: white;
+  font-weight: 600;
+}
+.studio-face-tag-glyph {
+  fill: none;
+  stroke: white;
+  stroke-linecap: round;
+}
+.studio-face-badge-glyph {
+  fill: white;
+}
+.studio-face-mark-offline .studio-face-tag {
+  fill: var(--sf-hole);
+}
+.studio-face-mark-lost .studio-face-tag,
+.studio-face-badge-alert .studio-face-tag {
+  fill: color-mix(in srgb, var(--bad) 82%, black);
+}
+.studio-face-badge-incident .studio-face-tag {
+  fill: var(--warn);
+}
+.studio-face-badge-incident .studio-face-tag-text,
+.studio-face-badge-incident .studio-face-badge-glyph {
+  fill: black;
+}
+
+/* Atténué : le décor et les ports s'effacent, le nom et les marques restent nets. */
+.studio-face-offline .studio-face-decor,
+.studio-face-offline .studio-face-port:not(.studio-face-dimmed, .studio-face-active),
+.studio-face-lost .studio-face-decor,
+.studio-face-lost .studio-face-port:not(.studio-face-dimmed, .studio-face-active) {
+  opacity: 0.4;
+}
+.studio-face-offline .studio-face-body,
+.studio-face-lost .studio-face-body {
+  stroke-dasharray: 5 3;
+}
+.studio-face-hatch {
+  fill: none;
+  stroke: var(--bad);
+  opacity: 0.38;
+  pointer-events: none;
+}
+.studio-face-lost-edge {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 2.2;
+  pointer-events: none;
+}
+.studio-face-selected {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
