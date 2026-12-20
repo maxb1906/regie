@@ -1,0 +1,105 @@
+/* Panneau « Et si ça tombe ? » (1.7). S'appuie sur panels/panels.css. */
+
+.studio-sim-banner {
+  margin: 0;
+  padding: 7px 14px;
+  background: color-mix(in srgb, var(--info) 12%, var(--surface));
+  color: var(--info-text);
+  font-weight: 600;
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+.studio-sim-input {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.studio-sim-cuts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.studio-sim-cuts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 10px;
+  border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--line));
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--bad) 8%, var(--surface));
+}
+.studio-sim-cut {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  padding: 4px 0;
+}
+.studio-sim-cuts .icon-btn {
+  flex: none;
+}
+/* Un nom de câble est long : le bouton passe à la ligne au lieu de déborder. */
+.studio-sim-add {
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+}
+.studio-sim-add > svg {
+  flex: none;
+}
+.studio-sim-found .studio-link {
+  justify-content: space-between;
+}
+.studio-sim-found .studio-hint {
+  flex: none;
+}
+
+.studio-sim-result {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.studio-sim-stale {
+  opacity: 0.5;
+}
+.studio-sim-verdict {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--bad);
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.studio-sim-calm {
+  border-left-color: var(--ok);
+}
+
+.studio-loss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.studio-loss-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.studio-loss-why {
+  flex-basis: 100%;
+}
+.studio-ups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.studio-ups p {
+  margin: 0;
+}
+.studio-ups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
