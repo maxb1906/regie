@@ -21,7 +21,7 @@ export interface DropState {
 
 export function samePlace(a: Placement | null, b: Placement | null): boolean {
   if (!a || !b) return a === b
-  if (a.zone === 'bench' || b.zone === 'bench') return a.zone === b.zone && a.x === (b as typeof a).x
+  if (a.zone === 'bench' || b.zone === 'bench') return a.zone === 'bench' && b.zone === 'bench' && a.x === b.x
   return a.rack_id === b.rack_id && a.u === b.u && a.height === b.height
 }
 
