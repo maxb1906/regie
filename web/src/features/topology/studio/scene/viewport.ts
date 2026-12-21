@@ -46,7 +46,7 @@ export function zoomTo(v: View, k: number, px: number, py: number, limits: { min
 export function wheelFactor(deltaY: number, deltaMode: number): number {
   // deltaMode : 0 pixels, 1 lignes, 2 pages.
   const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY
-  return Math.exp(-clamp(px, -120, 120) * 0.0018)
+  return Math.exp(-clamp(px, -120, 120) * 0.0025)
 }
 
 /**

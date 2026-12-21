@@ -71,6 +71,10 @@ export function useDrag({ scene, geometry, toScene, onDrop }: Options) {
       if (p.active) {
         const v = compute(p, e.clientX, e.clientY)
         if (v.state?.ok && !v.state.same && v.state.place) latest.current.onDrop(p.ci, v.state.place)
+        // Le clic qui suit le lâcher arrive avant ce délai : passé ce délai, plus rien à ignorer.
+        window.setTimeout(() => {
+          dragged.current = false
+        }, 0)
       }
       stop()
     }

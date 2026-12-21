@@ -14,6 +14,24 @@ const PX_PER_MM = 1
 
 const noop = () => undefined
 
+// html-to-image copie un <svg> tel quel, sans les styles des feuilles CSS de ses
+// enfants (classes studio-*). On les recopie donc en style en ligne sur la copie hors écran.
+const SVG_PROPS = [
+  'display', 'visibility', 'opacity', 'fill', 'fill-opacity', 'fill-rule',
+  'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset',
+  'stroke-linecap', 'stroke-linejoin', 'paint-order', 'vector-effect',
+  'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing',
+  'text-anchor', 'dominant-baseline', 'filter', 'mix-blend-mode',
+]
+
+function inlineSvgStyles(root: Element) {
+  for (const el of root.querySelectorAll('svg *')) {
+    const cs = getComputedStyle(el)
+    const style = (el as SVGElement).style
+    for (const p of SVG_PROPS) style.setProperty(p, cs.getPropertyValue(p))
+  }
+}
+
 export function exportSize(g: Pick<SceneGeometry, 'width' | 'height'>): { w: number; h: number; k: number } {
   const k = Math.min(PX_PER_MM, MAX_PX / g.width, MAX_PX / g.height)
   return { w: Math.round(g.width * k), h: Math.round(g.height * k), k }
@@ -35,13 +53,22 @@ export function ExportFrame({ scene, geometry, side, layer, lost, fileName, onDo
 
   useEffect(() => {
     let live = true
-    // Deux images : les styles et les polices sont appliqués avant la copie.
-    const frame = requestAnimationFrame(() => requestAnimationFrame(async () => {
+    // Un court délai (et pas requestAnimationFrame, suspendu dans un onglet caché) :
+    // le cadre est rendu et les polices chargées avant la copie.
+    const frame = window.setTimeout(async () => {
+      await document.fonts.ready
       try {
         const el = ref.current
         if (!el) throw new Error('Export impossible')
+        inlineSvgStyles(el)
+        // Polices non embarquées : la politique de sécurité (font-src) refuse les polices en data:,
+        // et l’image ne se décoderait jamais. Le texte prend la police système équivalente.
         const bg = getComputedStyle(el).getPropertyValue('--bg').trim() || '#ffffff'
-        const url = await toPng(el, { backgroundColor: bg, width: w, height: h, pixelRatio: 1, cacheBust: false })
+        // Garde-fou : html-to-image peut ne jamais répondre si le navigateur refuse de décoder l’image.
+        const url = await Promise.race([
+          toPng(el, { backgroundColor: bg, width: w, height: h, pixelRatio: 1, cacheBust: false, skipFonts: true }),
+          new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('L’export PNG n’a pas abouti.')), 30000)),
+        ])
         if (!live) return
         const a = document.createElement('a')
         a.href = url
@@ -53,10 +80,10 @@ export function ExportFrame({ scene, geometry, side, layer, lost, fileName, onDo
       } catch (e) {
         if (live) done.current(e as Error)
       }
-    }))
+    }, 60)
     return () => {
       live = false
-      cancelAnimationFrame(frame)
+      window.clearTimeout(frame)
     }
   }, [w, h, fileName])
 

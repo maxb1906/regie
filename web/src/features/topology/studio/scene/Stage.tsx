@@ -79,12 +79,22 @@ export function Stage(p: StageProps) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // Tant que l’opérateur n’a ni zoomé ni déplacé la vue, elle reste ajustée à la scène.
+  // Ensuite, quand la zone change de taille (panneau ouvert ou fermé), rien ne bouge sous le pointeur :
+  // la scène garde sa place, seul le bord de la zone avance ou recule.
+  const touched = useRef(false)
   useEffect(() => {
-    if (!view && size.w > 0 && size.h > 0) setView(fit(sceneSize, size))
-  }, [view, size, sceneSize])
+    if (size.w <= 0 || size.h <= 0) return
+    setView((v) => (!v || !touched.current ? fit(sceneSize, size) : v))
+  }, [size, sceneSize])
+  const userView = (v: View) => {
+    touched.current = true
+    setView(v)
+  }
 
   const doFit = useCallback(() => {
     const { sceneSize: s, size: z } = latest.current
+    touched.current = false
     if (z.w > 0) setView(fit(s, z))
   }, [])
 
@@ -115,7 +125,7 @@ export function Stage(p: StageProps) {
       if (!wheelZooms(v, e.deltaY, latest.current.limits)) return
       e.preventDefault()
       const l = local(e.clientX, e.clientY)
-      setView(zoomTo(v, v.k * wheelFactor(e.deltaY, e.deltaMode), l.x, l.y, latest.current.limits))
+      userView(zoomTo(v, v.k * wheelFactor(e.deltaY, e.deltaMode), l.x, l.y, latest.current.limits))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
@@ -134,7 +144,8 @@ export function Stage(p: StageProps) {
     const v = viewRef.current
     if (!v || (e.button !== 0 && e.button !== 1)) return
     movedRef.current = false
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    // Pincement : au doigt seulement. Les doigts levés hors de la zone sont oubliés (écouteur de la fenêtre).
+    if (e.pointerType === 'touch') pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()]
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), view: v }
@@ -162,7 +173,7 @@ export function Stage(p: StageProps) {
       const mid = local((a.x + b.x) / 2, (a.y + b.y) / 2)
       const k = pz.view.k * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, pz.dist)
       movedRef.current = true
-      setView(zoomTo(pz.view, k, mid.x, mid.y, latest.current.limits))
+      userView(zoomTo(pz.view, k, mid.x, mid.y, latest.current.limits))
       return
     }
     const g = gesture.current
@@ -175,7 +186,7 @@ export function Stage(p: StageProps) {
         e.currentTarget.setPointerCapture(e.pointerId)
       }
       const { sceneSize: s, size: z } = latest.current
-      setView(keepVisible({ k: g.view.k, x: g.view.x + dx, y: g.view.y + dy }, s, z))
+      userView(keepVisible({ k: g.view.k, x: g.view.x + dx, y: g.view.y + dy }, s, z))
       return
     }
     if (wire && viewRef.current) {
@@ -189,6 +200,19 @@ export function Stage(p: StageProps) {
     if (pointers.current.size < 2) pinch.current = null
     if (gesture.current?.pointer === e.pointerId) gesture.current = null
   }
+  useEffect(() => {
+    const up = (e: PointerEvent) => {
+      pointers.current.delete(e.pointerId)
+      if (pointers.current.size < 2) pinch.current = null
+      if (gesture.current?.pointer === e.pointerId) gesture.current = null
+    }
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+  }, [])
 
   // Un geste qui a bougé (vue, glisser, pincement) ne sélectionne rien.
   const onClickCapture = (e: React.MouseEvent) => {
@@ -219,20 +243,20 @@ export function Stage(p: StageProps) {
     const v = viewRef.current
     if (!v) return
     const c = { x: size.w / 2, y: size.h / 2 }
-    if (e.key === '+' || e.key === '=') setView(zoomTo(v, v.k * ZOOM_STEP, c.x, c.y, limits))
-    else if (e.key === '-') setView(zoomTo(v, v.k / ZOOM_STEP, c.x, c.y, limits))
+    if (e.key === '+' || e.key === '=') userView(zoomTo(v, v.k * ZOOM_STEP, c.x, c.y, limits))
+    else if (e.key === '-') userView(zoomTo(v, v.k / ZOOM_STEP, c.x, c.y, limits))
     else if (e.key === '0') doFit()
     else if (dir) {
       e.preventDefault()
       const step = 60
       const d = { up: [0, step], down: [0, -step], left: [step, 0], right: [-step, 0] }[dir]
-      setView(keepVisible({ k: v.k, x: v.x + d[0], y: v.y + d[1] }, sceneSize, size))
+      userView(keepVisible({ k: v.k, x: v.x + d[0], y: v.y + d[1] }, sceneSize, size))
     }
   }
 
   const zoomCenter = (factor: number) => {
     const v = viewRef.current
-    if (v) setView(zoomTo(v, v.k * factor, size.w / 2, size.h / 2, limits))
+    if (v) userView(zoomTo(v, v.k * factor, size.w / 2, size.h / 2, limits))
   }
 
   const onSelectCable = useCallback((id: string | null) => p.onSelect(id ? { kind: 'cable', id } : null), [p.onSelect])

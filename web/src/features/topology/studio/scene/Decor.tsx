@@ -37,7 +37,7 @@ function Bench({ box }: { box: Rect }) {
       <rect className="studio-bench-leg" x={x + 40} y={y + TOP} width={LEG} height={h - TOP} />
       <rect className="studio-bench-leg" x={x + w - 40 - LEG} y={y + TOP} width={LEG} height={h - TOP} />
       <rect className="studio-bench-top" x={x} y={y} width={w} height={TOP} rx={3} />
-      <text className="studio-bench-label" x={x + 16} y={y + TOP / 2 + 6}>Plan de travail</text>
+      <text className="studio-bench-label" x={x + w - 16} y={y + TOP / 2 + 6} textAnchor="end">Plan de travail</text>
     </g>
   )
 }
