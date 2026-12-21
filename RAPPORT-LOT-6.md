@@ -204,5 +204,4 @@ Commits sur `lot/6` : `0beef7b` (logique pure), `97dbac8` (assemblage), `8d1124d
 - **Défauts hors périmètre, signalés et non corrigés** :
   - Coque de l'application, `styles.css` (`.palette-trigger` et `.topbar-right`) : à 380 px, la barre du haut déborde et la page fait 513 px de large. Les tiroirs du studio, en position fixe, sont alors coupés à droite. Antérieur à la 1.7.
   - CMDB, `CIForm` : pas de site par défaut. Une baie créée depuis le studio filtré sur un site doit recevoir ce site à la main. Une prop `defaultSite` serait utile.
-  - Lot 5, inspecteur : les boutons de port de la grille restent cliquables en lecture seule, sans effet.
 - **Après intégration** : refaire un essai rapide avec la vraie route `/simulate` du lot 2.
