@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, qs } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { ago, dateTime } from '@/lib/format'
@@ -8,6 +8,9 @@ import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Check, Confirm, ErrorBox, Field, IconButton, Input, KV, Loading, Modal, PageHeader, Panel, SearchBox, Select, Tabs, useAction } from '@/components/ui'
 import { CILink, CIPicker } from '@/components/itsm'
 import { TopoMap, type ViewKind } from './TopoMap'
+
+// Chargé à la demande : le studio ne pèse rien tant que son onglet n'est pas ouvert.
+const StudioView = lazy(() => import('./studio/StudioView'))
 
 function useCredentials() {
   return useApi<any[]>('/api/credentials')
@@ -258,54 +261,6 @@ function Links() {
   )
 }
 
-function Racks({ site }: { site: string }) {
-  const r = useApi<any[]>(`/api/topology/racks${qs({ site })}`)
-  if (r.loading) return <Loading />
-  if (!(r.data ?? []).length)
-    return (
-      <Panel>
-        <p className="muted">Aucune baie. Créez un CI de classe « Baie », puis reliez-y les équipements par « situé dans » en renseignant leur position (U).</p>
-      </Panel>
-    )
-  return (
-    <div className="racks">
-      {(r.data ?? []).map((k) => {
-        const units = Math.max(1, k.units)
-        const cells: any[] = []
-        const occupied = new Map<number, any>()
-        for (const it of k.items) for (let u = it.u; u < it.u + (it.height || 1); u++) occupied.set(u, it)
-        for (let u = units; u >= 1; u--) {
-          const it = occupied.get(u)
-          if (it && u === it.u + (it.height || 1) - 1) cells.push({ u, it, span: it.height || 1 })
-          else if (!it) cells.push({ u })
-        }
-        return (
-          <Panel key={k.id} title={<Link className="link" to={`/cmdb/ci/${k.id}`}>{k.name}</Link>} actions={<span className="muted small">{k.site ?? ''} · {units} U</span>}>
-            <div className="rack" style={{ gridTemplateRows: `repeat(${units}, 22px)` }}>
-              {cells.map((c) =>
-                c.it ? (
-                  <Link key={c.u} to={`/cmdb/ci/${c.it.node.id}`} className={`rack-item ${c.it.node.online === false ? 'rack-off' : ''}`} style={{ gridRow: `span ${c.span}` }} title={c.it.node.class_label}>
-                    <span className="rack-u">{c.it.u}</span> {c.it.node.label}
-                  </Link>
-                ) : (
-                  <div key={c.u} className="rack-empty">
-                    <span className="rack-u">{c.u}</span>
-                  </div>
-                ),
-              )}
-            </div>
-            {k.unplaced.length > 0 && (
-              <p className="muted small" style={{ marginTop: 8 }}>
-                Sans position : {k.unplaced.map((x: any) => x.node.label).join(', ')}
-              </p>
-            )}
-          </Panel>
-        )
-      })}
-    </div>
-  )
-}
-
 function Where() {
   const [q, setQ] = useState('')
   const [go, setGo] = useState('')
@@ -384,11 +339,13 @@ function Settings() {
   )
 }
 
-type Tab = ViewKind | 'racks' | 'devices' | 'links' | 'where' | 'settings'
+type Tab = ViewKind | 'studio' | 'devices' | 'links' | 'where' | 'settings'
 
 export default function TopologyPage() {
   const [sp, setSp] = useSearchParams()
-  const tab = (sp.get('tab') as Tab) || 'physical'
+  // 1.7 : l'onglet « Baies » est devenu le Studio ; un ancien lien ?tab=racks y mène.
+  const asked = sp.get('tab')
+  const tab = ((asked === 'racks' ? 'studio' : asked) as Tab) || 'physical'
   const site = sp.get('site') ?? ''
   const sites = useApi<any[]>('/api/sites')
   const set = (k: string, v: string) => {
@@ -397,6 +354,9 @@ export default function TopologyPage() {
     else n.delete(k)
     setSp(n, { replace: true })
   }
+  useEffect(() => {
+    if (asked === 'racks') set('tab', 'studio')
+  }, [asked])
   return (
     <div className="page">
       <PageHeader
@@ -415,7 +375,7 @@ export default function TopologyPage() {
           { id: 'physical', label: 'Physique' },
           { id: 'logical', label: 'Logique' },
           { id: 'services', label: 'Services' },
-          { id: 'racks', label: 'Baies' },
+          { id: 'studio', label: 'Studio' },
           { id: 'devices', label: 'Équipements' },
           { id: 'links', label: 'Liens' },
           { id: 'where', label: 'Où est ?' },
@@ -423,7 +383,11 @@ export default function TopologyPage() {
         ]}
       />
       {(tab === 'physical' || tab === 'logical' || tab === 'services') && <TopoMap kind={tab} site={site} />}
-      {tab === 'racks' && <Racks site={site} />}
+      {tab === 'studio' && (
+        <Suspense fallback={<Loading label="Chargement du studio…" />}>
+          <StudioView site={site} />
+        </Suspense>
+      )}
       {tab === 'devices' && <Devices />}
       {tab === 'links' && <Links />}
       {tab === 'where' && <Where />}

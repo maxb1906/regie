@@ -210,3 +210,27 @@ Référence : « Cadrage v1.6 - Tickets ». Plan : `docs/superpowers/plans/2026-
 - Navigateur : tous les écrans des réglages, graphe à la souris, catalogue, import, simulateur, portail ; thème sombre et largeur mobile sur une partie des écrans.
 - Correctifs issus de ces essais : import qui n'importait rien, écran Catégories blanc sans article, choix de type ajouté à tort au formulaire du portail.
 - Non essayé : envoi réel des e-mails, groupes LDAP sur un vrai annuaire, action sur une vraie machine lancée par une règle.
+
+## Version 1.7
+
+Référence : « Cadrage v1.7 - Topologie ». Migration `3800`.
+
+| Lot | Contenu livré | Écarts |
+|---|---|---|
+| 0 Fondation | Fonctionnalité `studio` (ordre 61), types Go et TypeScript en miroir, géométrie en millimètres (`sceneGeometry`, `portPoint`, `dropTarget`, `fits`), scène de démonstration | Hauteur en baie d'un CI à placer tirée de la forme, pas de la CMDB |
+| 1 Scène et édition | `GET /api/topology/studio`, placement (double droit, transaction, une seule relation « situé dans » vers une baie, historique, audit, `ci.updated`), façade et valeurs, câbles d'alimentation (prise prise, entrée prise, boucle) ; façades manuelles, SNMP ou déduites | Une baie filtrée par site est montrée entière ; façades et câbles d'alimentation ne publient pas d'événement |
+| 2 « Et si ça tombe ? » | `POST /api/topology/studio/simulate` : alimentation, secteur, onduleurs (charge, autonomie, surcharge), isolement réseau, propagation `depends_on` / `hosts` / `installed_on` / `located_in` ; n'écrit rien | Simulation sur tout le parc ; cœur pur avec un paramètre `infos` en plus du cadrage |
+| 3 Façades | 13 formes SVG, ports actif / inactif / inconnu (couleur et forme), pastilles, hors ligne et perdu, clavier | Pas de pastille pour les correctifs en attente |
+| 4 Câbles | Tracé orthogonal arrondi le long des montants et sous le plan de travail, voies décalées, cuivre / fibre / alimentation, conflit, face opposée atténuée | Sur un commutateur 48 ports en 1U, les câbles se chevauchent le long de la façade |
+| 5 Panneaux | Catalogue « À placer », inspecteur d'appareil (grille de ports, énergie, façade) et de câble, bandeau, panneau « Et si ça tombe ? » | Bandeau limité aux appareils placés |
+| 6 Assemblage | Onglet **Studio** à la place de « Baies » (`?tab=racks` redirigé), glisser avec aimantation, câblage en deux clics, annuler / rétablir, enregistrement immédiat, PNG, consultation seule sans droit ou sous 768 px | Police système dans le PNG (CSP) |
+| 7 Recette | `tests/e2e/v170.mjs`, notes `docs/releases/1.7.0.md` | — |
+
+### Vérifications faites (1.7)
+
+- `go vet` et `go test` du serveur ; `tsc` sans erreur ; `vite build` ; 101 tests `node --test` du studio.
+- **Non-régression : `v150.mjs` (249) et `v151.mjs` (33) passent sans modification.**
+- `v170.mjs` : 162 vérifications sur une instance vide, 160 sur une instance déjà peuplée, toutes vertes. Chaque route du studio y est couverte : nominal, 400, 404, 409, refus sans droit (dont `topology.edit` sans `cmdb.write`), périmètre de groupe, audit, instance vide. Un instantané SQL avant et après prouve que la simulation n'écrit rien.
+- `rbac-sweep.mjs` : 444 routes, 0 écart, session du portail comprise (la simulation est ajoutée aux écritures permises en lecture seule : elle n'écrit rien).
+- Navigateur, en clair et en sombre : instance vide, site presque vide (une baie), baie remplie. Glisser vers une baie, annuler, et « Et si ça tombe ? » sur la vraie route : onduleur coupé, secteur coupé avec autonomie.
+- Non essayé : façades issues d'un vrai relevé SNMP, 10 baies et 200 câbles sur de vraies données, lecteur d'écran.

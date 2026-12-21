@@ -26,8 +26,9 @@ const PUBLIC = new Set([
 // Écritures personnelles permises en lecture seule (toujours 401 sans session) :
 // préférences d'affichage du compte, jeton d'API limité aux droits du compte,
 // rapport PDF construit à partir de données que le compte peut déjà lire,
-// résumé IA d'un ticket lisible (rien n'est écrit ; droit tickets.read voulu).
-const SELF = new Set(['PUT /api/prefs/{key}', 'DELETE /api/prefs/{key}', 'POST /api/tokens', 'POST /api/reports/generate', 'POST /api/assistant/tickets/{id}/summary'])
+// résumé IA d'un ticket lisible (rien n'est écrit ; droit tickets.read voulu),
+// simulation « Et si ça tombe ? » du studio (rien n'est écrit ; droit cmdb.read voulu, cadrage 1.7 §4.2).
+const SELF = new Set(['PUT /api/prefs/{key}', 'DELETE /api/prefs/{key}', 'POST /api/tokens', 'POST /api/reports/generate', 'POST /api/assistant/tickets/{id}/summary', 'POST /api/topology/studio/simulate'])
 
 function routes() {
   const root = new URL('../../server/internal/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')

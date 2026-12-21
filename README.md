@@ -10,6 +10,8 @@ Depuis la **1.3** : installation sur Proxmox VE en une commande (conteneur LXC D
 
 Depuis la **1.6** : ticketing entièrement paramétrable (types, workflows, approbations, priorités, SLA, files, champs, règles), avec brouillons, versions, simulateur et export.
 
+Depuis la **1.7** : studio de topologie : baies, plan de travail, façades, ports et câbles dessinés avec l'état réel du parc, rangement et câblage à la souris (la position en baie est écrite dans la CMDB), et simulation « Et si ça tombe ? » des coupures et de l'autonomie des onduleurs.
+
 Depuis la **1.5** : base de connaissances et erreurs connues, annonces au portail, rapports PDF planifiés ; CVE Windows (MSRC) et des logiciels tiers (NVD) priorisées par KEV et EPSS, regroupées par correctif, avec exceptions à échéance ; séquestre des clés BitLocker / FileVault ; sondes ping, TCP, HTTP, TLS et SNMP avec dépendances, maintenance et remédiation automatique ; API publique (OpenAPI, jetons à portées) et webhooks ; assistant IA facultatif ; winget dans la session de l'utilisateur ; Wake-on-LAN et alimentation ; pilotes et BIOS Dell, HP, Lenovo ; tickets en Kanban ; tableau de bord en widgets.
 
 - **Installer** : [docs/installation.md](docs/installation.md)

@@ -63,7 +63,7 @@ export async function request<T = any>(method: string, url: string, body?: unkno
 }
 
 /** Appels qui calculent sans rien enregistrer : ils n’annoncent aucun changement. */
-const readOnly = /\/ticket-config\/(check|simulate|import\/preview)$/
+const readOnly = /\/(ticket-config\/(check|simulate|import\/preview)|topology\/studio\/simulate)$/
 
 export const api = {
   get: <T = any>(url: string) => request<T>('GET', url),

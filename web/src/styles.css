@@ -2014,59 +2014,6 @@ button.picker-item:focus-visible {
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.1);
 }
 
-/* Baies */
-.racks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  align-items: flex-start;
-}
-.rack {
-  display: grid;
-  width: 260px;
-  padding: 6px;
-  gap: 2px;
-  background: var(--rideau);
-  border-radius: var(--r);
-}
-.rack-item,
-.rack-empty {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 6px;
-  border-radius: 2px;
-  font-size: 0.78rem;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.rack-item {
-  background: var(--surface);
-  border-left: 3px solid var(--scene);
-  color: var(--text);
-  text-decoration: none;
-}
-.rack-item:hover {
-  background: var(--surface-2);
-}
-.rack-off {
-  border-left-color: var(--alarme);
-}
-.rack-empty {
-  background: rgb(255 255 255 / 0.05);
-  color: var(--rideau-text);
-}
-.rack-u {
-  font-family: var(--mono);
-  font-size: 0.7rem;
-  color: var(--muted);
-  min-width: 18px;
-}
-.rack-empty .rack-u {
-  color: var(--rideau-text);
-}
-
 /* Portail utilisateur */
 .portal {
   min-height: 100vh;
