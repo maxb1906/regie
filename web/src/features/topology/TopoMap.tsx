@@ -52,6 +52,10 @@ const deviceGlyph: Record<string, string> = {
   'borne Wi-Fi': '◉',
   'box opérateur': '⌂',
   'lien WAN': '☁',
+  'répéteur Wi-Fi': '◉',
+  'modem/ONT': '⌂',
+  'point d\'accès 4G/5G': '⌂',
+  'passerelle VPN': '▦',
   imprimante: '⎙',
   NAS: '▤',
 }

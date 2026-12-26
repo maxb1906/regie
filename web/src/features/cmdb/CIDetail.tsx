@@ -9,7 +9,7 @@ import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Confirm, Empty, ErrorBox, IconButton, KV, Loading, Modal, PageHeader, Panel, Tabs, useAction } from '@/components/ui'
 import { CILink, CIStatus, ContactPicker, Crit, Priority, TicketStatus, TicketType } from '@/components/itsm'
-import { CIForm, RelationForm } from './common'
+import { CIForm, classType, RelationForm } from './common'
 
 function fmtAttr(v: any, type: string) {
   if (v == null || v === '') return '—'
@@ -179,7 +179,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
           subtitle={
             <>
               <Link className="link" to={`/cmdb?class=${ci.class_id}`}>
-                {ci.class_label}
+                {classType(ci.class_label, ci.attrs?.device_type)}
               </Link>{' '}
               · <CIStatus s={ci.status} /> <Crit c={ci.criticality} /> {ci.to_check && <Badge tone="warn">à vérifier</Badge>}
             </>
@@ -210,7 +210,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
       ) : (
         <div className="row">
           <Link className="link" to={`/cmdb/ci/${ci.id}`}>
-            {ci.ref} · {ci.class_label}
+            {ci.ref} · {classType(ci.class_label, ci.attrs?.device_type)}
           </Link>
           <CIStatus s={ci.status} /> <Crit c={ci.criticality} />
           <span className="spacer" />

@@ -876,6 +876,21 @@ func nameOverridable(field, source string) bool {
 	return field == "name" && (source == "auto:decouverte" || source == "auto:snmp")
 }
 
+// inheritAttrs : attributs gardés lors d'un changement de classe. Ceux que la
+// nouvelle classe ne connaît pas, ou n'accepte pas (type d'une autre liste), tombent.
+func inheritAttrs(cl Class, attrs map[string]any) (kept map[string]any, dropped []string) {
+	kept = map[string]any{}
+	for k, v := range attrs {
+		if checkAttrs(cl, map[string]any{k: v}, false, nil) == nil {
+			kept[k] = v
+		} else {
+			dropped = append(dropped, k)
+		}
+	}
+	slices.Sort(dropped)
+	return kept, dropped
+}
+
 func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 	var in CIInput
 	if err := core.Decode(r, &in); err != nil {
@@ -897,6 +912,10 @@ func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 	if in.ClassID != nil && *in.ClassID != c.ClassID {
 		if _, ok := classes[*in.ClassID]; !ok {
 			core.Fail(w, r, core.ErrBadRequest("Classe inconnue"))
+			return
+		}
+		if c.MachineID != nil {
+			core.Fail(w, r, core.ErrBadRequest("La classe de cette machine est déduite de son système par l'agent : elle ne peut pas être modifiée ici"))
 			return
 		}
 		classID = *in.ClassID
@@ -1002,6 +1021,16 @@ func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 		merged := map[string]any{}
 		for k, v := range c.Attrs {
 			merged[k] = v
+		}
+		if classID != c.ClassID {
+			var dropped []string
+			merged, dropped = inheritAttrs(cl, merged)
+			for _, k := range dropped {
+				delete(sources, "attrs."+k)
+				if _, replaced := in.Attrs[k]; !replaced {
+					changes = append(changes, change{"attrs." + k, "", asText(c.Attrs[k]), ""})
+				}
+			}
 		}
 		for k, v := range in.Attrs {
 			if asText(v) == asText(c.Attrs[k]) {

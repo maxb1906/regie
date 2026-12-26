@@ -328,13 +328,15 @@ type snmpLite struct {
 	SysName  string `json:"sys_name"`
 }
 
-func deviceClass(typ, descr string) (string, string) {
+// DeviceClass : classe et type CMDB d'un équipement découvert, dans les mots de
+// la CMDB. Classe vide : équipement non identifié.
+func DeviceClass(typ, descr string) (string, string) {
 	d := strings.ToLower(descr)
 	switch typ {
 	case "printer":
 		return "peripheral", "imprimante"
 	case "nas":
-		return "peripheral", "NAS"
+		return "server", "NAS"
 	case "network":
 		switch {
 		case strings.Contains(d, "firewall") || strings.Contains(d, "pfsense") || strings.Contains(d, "fortigate") || strings.Contains(d, "opnsense"):
@@ -648,8 +650,9 @@ func (f *feature) deviceCIs(w http.ResponseWriter, r *http.Request) {
 // addDevice crée le CI d'un équipement découvert, à la demande d'un opérateur.
 func (f *feature) addDevice(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		DeviceID string `json:"device_id"`
-		ClassID  string `json:"class_id"`
+		DeviceID   string  `json:"device_id"`
+		ClassID    string  `json:"class_id"`
+		DeviceType *string `json:"device_type"` // absent : type deviné ; vide : sans type
 	}
 	if err := core.Decode(r, &in); err != nil {
 		core.Fail(w, r, err)
@@ -682,25 +685,35 @@ func (f *feature) addDevice(w http.ResponseWriter, r *http.Request) {
 	if snmpRaw != nil {
 		_ = json.Unmarshal(snmpRaw, &sn)
 	}
-	cls, devType := deviceClass(typ, sn.SysDescr)
-	if in.ClassID != "" {
-		cls = in.ClassID
-	}
+	cls, devType := DeviceClass(typ, sn.SysDescr)
 	if cls == "" {
 		cls, devType = "peripheral", "autre"
+	}
+	if in.ClassID != "" {
+		cls = in.ClassID
 	}
 	classes, err := f.loadClasses(ctx)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
 	}
-	if _, ok := classes[cls]; !ok {
+	cl, ok := classes[cls]
+	if !ok {
 		core.Fail(w, r, core.ErrBadRequest("Classe inconnue"))
 		return
 	}
 	attrs := map[string]any{}
-	if devType != "" && (cls == "network" || cls == "peripheral") {
-		attrs["device_type"] = devType
+	if in.DeviceType != nil {
+		if *in.DeviceType != "" {
+			attrs["device_type"] = *in.DeviceType
+		}
+		if err := checkAttrs(cl, attrs, false, nil); err != nil {
+			core.Fail(w, r, err)
+			return
+		}
+	} else if devType != "" {
+		// Le type deviné ne vaut que si la classe choisie le propose.
+		attrs, _ = inheritAttrs(cl, map[string]any{"device_type": devType})
 	}
 	if cls == "network" && snmpRaw != nil {
 		attrs["managed"] = true

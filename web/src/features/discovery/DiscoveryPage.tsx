@@ -5,17 +5,18 @@ import { useApi, useDebounced } from '@/lib/hooks'
 import { bytes, dateTime, duration } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
+import { AddDevice, classType, type CIClass } from '@/features/cmdb/common'
 import { Badge, Button, Check, Confirm, ErrorBox, Field, IconButton, Input, KV, Modal, Notice, PageHeader, Panel, SearchBox, Select, Tabs, Textarea, useAction, type Tone } from '@/components/ui'
 
-const typeLabel: Record<string, string> = {
-  windows: 'Windows',
-  linux: 'Linux / Unix',
-  macos: 'macOS',
-  printer: 'Imprimante',
-  network: 'Équipement réseau',
-  nas: 'NAS',
-  unknown: 'Inconnu',
-}
+/** Classe et type CMDB : ceux du CI, sinon ceux reconnus par le scan. */
+const kind = (d: any) => (d.class_id ? classType(d.class_label, d.class_type) : 'Non identifié')
+
+const hardware = [
+  { id: 'workstation', label: 'Poste de travail' },
+  { id: 'server', label: 'Serveur' },
+  { id: 'network', label: 'Équipement réseau' },
+  { id: 'peripheral', label: 'Périphérique' },
+]
 
 const statusTone: Record<string, [Tone, string]> = {
   running: ['info', 'En cours'],
@@ -138,7 +139,7 @@ function DeviceModal({ id, onClose }: { id: string; onClose: () => void }) {
               ['Adresse IP', <span className="mono">{d.ip}</span>],
               ['Adresse MAC', <span className="mono">{d.mac || '—'}</span>],
               ['Nom', d.hostname || d.netbios],
-              ['Type', typeLabel[d.device_type] ?? d.device_type],
+              ['Classe', kind(d)],
               ['Système estimé', d.os_guess],
               ['Ports ouverts', d.open_ports?.join(', ')],
               ['Vu la première fois', dateTime(d.first_seen)],
@@ -236,20 +237,23 @@ function Devices() {
   const { can } = useAuth()
   const [q, setQ] = useState('')
   const dq = useDebounced(q)
-  const [type, setType] = useState('')
+  const [cls, setCls] = useState('')
   const [managed, setManaged] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [push, setPush] = useState<any>(null)
   const [del, setDel] = useState<any>(null)
-  const r = useApi<any[]>(`/api/discovery/devices${qs({ q: dq, type, managed })}`, { interval: 30000 })
+  const [add, setAdd] = useState<any>(null)
+  const r = useApi<any[]>(`/api/discovery/devices${qs({ q: dq, class: cls, managed })}`, { interval: 30000 })
   const inCmdb = useApi<{ device_id: string; ci_id: string; ref: string; name: string }[]>(can('cmdb.read') ? '/api/cmdb/device-cis' : null)
+  // Libellés de la CMDB (modifiables) si le compte peut la lire, sinon ceux livrés.
+  const cmdbClasses = useApi<CIClass[]>(can('cmdb.read') ? '/api/cmdb/classes' : null)
+  const classes = cmdbClasses.data?.filter((c) => c.family === 'materiel') ?? hardware
   const ciOf = new Map((inCmdb.data ?? []).map((x) => [x.device_id, x]))
-  const { run, busy } = useAction()
   return (
     <Panel flush>
       <div className="panel-body toolbar">
         <SearchBox value={q} onChange={setQ} placeholder="IP, nom, MAC, système" />
-        <Select aria-label="Type" style={{ width: 'auto' }} value={type} onChange={(e) => setType(e.target.value)} options={[{ value: '', label: 'Tous les types' }, ...Object.entries(typeLabel).map(([value, label]) => ({ value, label }))]} />
+        <Select aria-label="Classe" style={{ width: 'auto' }} value={cls} onChange={(e) => setCls(e.target.value)} options={[{ value: '', label: 'Toutes classes' }, ...classes.map((c) => ({ value: c.id, label: c.label })), { value: 'none', label: 'Non identifié' }]} />
         <Select
           aria-label="Agent"
           style={{ width: 'auto' }}
@@ -282,7 +286,17 @@ function Devices() {
               </div>
             ),
           },
-          { key: 'device_type', label: 'Type', sortable: true, render: (d) => typeLabel[d.device_type] ?? d.device_type },
+          {
+            key: 'class_label',
+            label: 'Classe',
+            sortable: true,
+            render: (d) => (
+              <span className={d.class_id ? undefined : 'muted'}>
+                {d.class_label || 'Non identifié'}
+                {d.class_type && <div className="cell-sub">{d.class_type}</div>}
+              </span>
+            ),
+          },
           { key: 'os_guess', label: 'Système estimé', render: (d) => <span className="small">{d.os_guess}</span> },
           { key: 'ports', label: 'Ports', render: (d) => <span className="mono small">{(d.open_ports ?? []).slice(0, 6).join(' ')}</span> },
           { key: 'agent', label: 'Agent', render: (d) => (d.machine_id ? <Badge tone="ok">Géré</Badge> : <Badge>Non</Badge>) },
@@ -298,7 +312,7 @@ function Devices() {
                     if (!can('cmdb.write')) return <span className="muted">—</span>
                     return (
                       <span onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" icon="plus" busy={busy} onClick={() => run(() => api.post('/api/cmdb/device-cis', { device_id: d.id }), 'Équipement ajouté à la CMDB').then(inCmdb.reload)}>
+                        <Button variant="ghost" icon="plus" onClick={() => setAdd(d)}>
                           Ajouter à la CMDB
                         </Button>
                       </span>
@@ -326,6 +340,7 @@ function Devices() {
         ]}
       />
       {open && <DeviceModal id={open} onClose={() => setOpen(null)} />}
+      {add && <AddDevice device={add} onClose={() => setAdd(null)} onSaved={() => { inCmdb.reload(); r.reload() }} />}
       {push && <PushModal device={push} onClose={() => setPush(null)} />}
       {del && (
         <Confirm

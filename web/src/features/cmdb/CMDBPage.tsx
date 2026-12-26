@@ -146,7 +146,13 @@ export default function CMDBPage() {
                 </span>
               ),
             },
-            { key: 'class', label: 'Classe', sortable: true, render: (c) => c.class_label },
+            { key: 'class', label: 'Classe', sortable: true, render: (c) => (
+                <span>
+                  {c.class_label}
+                  {c.attrs?.device_type && <div className="cell-sub">{c.attrs.device_type}</div>}
+                </span>
+              ),
+            },
             { key: 'status', label: 'Statut', sortable: true, render: (c) => <CIStatus s={c.status} /> },
             { key: 'criticality', label: 'Criticité', sortable: true, render: (c) => <Crit c={c.criticality} /> },
             { key: 'site', label: 'Site', sortable: true, render: (c) => c.site_name ?? '—' },
