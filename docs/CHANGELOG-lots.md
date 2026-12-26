@@ -234,3 +234,17 @@ Référence : « Cadrage v1.7 - Topologie ». Migration `3800`.
 - `rbac-sweep.mjs` : 444 routes, 0 écart, session du portail comprise (la simulation est ajoutée aux écritures permises en lecture seule : elle n'écrit rien).
 - Navigateur, en clair et en sombre : instance vide, site presque vide (une baie), baie remplie. Glisser vers une baie, annuler, et « Et si ça tombe ? » sur la vraie route : onduleur coupé, secteur coupé avec autonomie.
 - Non essayé : façades issues d'un vrai relevé SNMP, 10 baies et 200 câbles sur de vraies données, lecteur d'écran.
+
+### Sens et lisibilité des schémas (1.7)
+
+Référence : « Cadrage v1.7 - Sens et lisibilité de la topologie ». Migration `3810`.
+
+| Lot | Contenu livré | Écarts |
+|---|---|---|
+| Base | Migration `3810` : `connected_to` se lit « source branchée sur cible », relations existantes réorientées d'après le type des appareils, doublons dans les deux sens supprimés, historique tenu ; `cmdb_net_upstream`, seule définition du sens | — |
+| 1 Serveur | `GET /api/cmdb/relations/direction`, `PUT /api/cmdb/relations/{id}` (inverser, confirmer), doublon refusé (409) ; vues avec côté amont, « à vérifier », hôte et emplacement | La vue Services ne suit plus « situé dans » ; un lien collecté disparu perd son sens choisi |
+| 2 Fiche CI | Phrase complète, sens proposé, **Inverser**, **Le sens est bon**, fil « branché sur » | — |
+| 3 Schémas | Traits orientés, cadres d'hébergement, légende filtrante, panneau d'un lien, amont en haut | Dans Services, un câble peut passer derrière le cadre d'un hôte |
+| Assemblage | Un hôte ajouté après coup n'encadre pas ses invités déjà placés ; marges d'ajustement de la vue corrigées | — |
+
+Vérifications : `go vet`, `go test`, `tsc`, `vite build`, tests `node --test` ; `v151`, `v165`, `v170`, `v171` toutes vertes ; `rbac-sweep` 446 routes, 0 écart (session du portail non testée). Navigateur sur le vrai serveur : les trois vues, un schéma rangé en 1.6.5 rouvert sans mouvement, disposition automatique, inversion, confirmation, doublon refusé, compte en lecture seule, export PNG en sombre, instance vide et à un seul lien. Non essayé : migration sur une copie de la base de production, grand parc, téléphone, lecteur d'écran.

@@ -212,6 +212,8 @@ function NoteNode({ data }: NodeProps<Node<{ text: string; editable: boolean; on
 
 const nodeTypes = { ci: CINode, cigroup: CIGroupNode, group: GroupNode, zone: ZoneNode, note: NoteNode }
 const edgeTypes = { topo: TopoEdge }
+/** Objet stable : recréé à chaque rendu, il écraserait les options d'un fitView en attente. Un nombre serait lu en pixels. */
+const FIT = { maxZoom: 1.1, padding: '7%' } as const
 
 const SVG_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'paint-order', 'opacity', 'font-family', 'font-size', 'font-weight']
 
@@ -477,7 +479,7 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
       setDirty(!!opts.relayout || (keep && dirtyRef.current))
       if (!fitted.current || opts.relayout) {
         fitted.current = true
-        window.setTimeout(() => flow.fitView({ padding: 0.15, maxZoom: 1.1 }), 50)
+        window.setTimeout(() => flow.fitView(FIT), 50)
       }
     },
     [showHidden, editable, linkable, kind, setNodes, setEdges, flow, updateLabel, ov, hidden, overrides, absBox, setDirty],
@@ -713,7 +715,7 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
     setLinkMode(false)
     setLinkFrom(null)
     setSel({ edge: e.data!.e })
-    flow.fitView({ nodes: [{ id: e.source }, { id: e.target }], padding: 0.4, maxZoom: 1.1 })
+    flow.fitView({ nodes: [{ id: e.source }, { id: e.target }], padding: '25%', maxZoom: 1.1 })
   }
 
   /** Un lien qui vient d'être créé doit se voir. */
@@ -827,7 +829,7 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
             minZoom={0.05}
             maxZoom={2.5}
             fitView
-            fitViewOptions={{ maxZoom: 1.1, padding: 0.15 }}
+            fitViewOptions={FIT}
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={24} />
