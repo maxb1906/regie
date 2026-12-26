@@ -579,7 +579,8 @@ func (f *feature) mergeDuplicate(w http.ResponseWriter, r *http.Request) {
 		stmts := []string{
 			`UPDATE ci_relations SET source_id=$1 WHERE source_id=$2 AND target_id<>$1 AND NOT EXISTS (SELECT 1 FROM ci_relations x WHERE x.type=ci_relations.type AND x.source_id=$1 AND x.target_id=ci_relations.target_id AND x.source_port=ci_relations.source_port AND x.target_port=ci_relations.target_port)`,
 			`UPDATE ci_relations SET target_id=$1 WHERE target_id=$2 AND source_id<>$1 AND NOT EXISTS (SELECT 1 FROM ci_relations x WHERE x.type=ci_relations.type AND x.target_id=$1 AND x.source_id=ci_relations.source_id AND x.source_port=ci_relations.source_port AND x.target_port=ci_relations.target_port)`,
-			`DELETE FROM ci_relations WHERE source_id=$2 OR target_id=$2`,
+			// $1 doit figurer dans chaque requête : sans lui, PostgreSQL refuse le paramètre.
+			`DELETE FROM ci_relations WHERE (source_id=$2 OR target_id=$2) AND $1::uuid <> $2`,
 			`INSERT INTO ticket_cis(ticket_id, ci_id) SELECT ticket_id, $1 FROM ticket_cis WHERE ci_id=$2 ON CONFLICT DO NOTHING`,
 			`INSERT INTO ci_contacts(ci_id, contact_id) SELECT $1, contact_id FROM ci_contacts WHERE ci_id=$2 ON CONFLICT DO NOTHING`,
 			// Les champs vides du CI conservé sont complétés.
