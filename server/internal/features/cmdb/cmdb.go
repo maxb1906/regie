@@ -869,6 +869,13 @@ func asText(v any) string {
 	}
 }
 
+// nameOverridable : le nom trouvé par la découverte ou le SNMP (souvent une simple
+// IP) n'est qu'une proposition. Une fois saisi, il devient « manuel » et la
+// synchronisation n'y touche plus. Le nom d'une machine avec agent reste le sien.
+func nameOverridable(field, source string) bool {
+	return field == "name" && (source == "auto:decouverte" || source == "auto:snmp")
+}
+
 func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 	var in CIInput
 	if err := core.Decode(r, &in); err != nil {
@@ -910,7 +917,10 @@ func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 		if p == nil || strings.TrimSpace(*p) == cur {
 			return nil
 		}
-		if auto(field) {
+		if field == "name" && sources[field] == "auto:inventaire" {
+			return core.ErrBadRequest("Le nom de cette machine est celui de l'ordinateur, lu par l'agent : il ne peut pas être modifié ici")
+		}
+		if auto(field) && !nameOverridable(field, sources[field]) {
 			return core.ErrBadRequest("Le champ « " + field + " » est alimenté automatiquement (" + sources[field] + ") et ne peut pas être modifié")
 		}
 		v := strings.TrimSpace(*p)

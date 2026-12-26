@@ -67,6 +67,7 @@ export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClo
   const set = (k: string, val: any) => setV((x: any) => ({ ...x, [k]: val }))
   const setAttr = (k: string, val: any) => setV((x: any) => ({ ...x, attrs: { ...x.attrs, [k]: val } }))
   const auto = (k: string) => ci?.sources?.[k]?.startsWith('auto')
+  const nameFromAgent = ci?.sources?.name === 'auto:inventaire'
 
   const save = () =>
     run(async () => {
@@ -118,8 +119,8 @@ export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClo
             <Select value={v.class_id} onChange={(e) => set('class_id', e.target.value)} options={(classes.data ?? []).map((c) => ({ value: c.id, label: c.label }))} />
           </Field>
         )}
-        <Field label="Nom" hint={auto('name') ? 'Alimenté par l’inventaire' : undefined}>
-          <Input value={v.name} onChange={(e) => set('name', e.target.value)} autoFocus />
+        <Field label="Nom" hint={nameFromAgent ? 'Nom de l’ordinateur, lu par l’agent' : auto('name') ? 'Proposé par la découverte réseau : modifiable' : undefined}>
+          <Input value={v.name} onChange={(e) => set('name', e.target.value)} disabled={nameFromAgent} autoFocus={!nameFromAgent} />
         </Field>
         <Field label="Statut">
           <Select value={v.status} onChange={(e) => set('status', e.target.value)} options={Object.entries(ciStatus).map(([value, [, label]]) => ({ value, label }))} />
