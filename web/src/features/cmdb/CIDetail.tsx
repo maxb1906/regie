@@ -21,7 +21,12 @@ function fmtAttr(v: any, type: string) {
 function Relations({ ci, write, onChange }: { ci: any; write: boolean; onChange: () => void }) {
   const r = useApi<any[]>(`/api/cmdb/cis/${ci.id}/relations`)
   const [adding, setAdding] = useState(false)
-  const { run } = useAction()
+  const { run, busy } = useAction()
+  const changed = () => {
+    r.reload()
+    onChange()
+  }
+  const setDirection = (x: any, invert: boolean) => run(() => api.put(`/api/cmdb/relations/${x.id}`, { invert }), invert ? 'Sens inversé' : 'Sens confirmé').then(changed)
   return (
     <Panel
       flush
@@ -41,7 +46,16 @@ function Relations({ ci, write, onChange }: { ci: any; write: boolean; onChange:
         rowKey={(x) => x.id + x.direction}
         empty="Aucune relation."
         columns={[
-          { key: 'label', label: 'Relation', render: (x) => <span className="muted">Ce CI {x.label}</span> },
+          {
+            key: 'label',
+            label: 'Relation',
+            render: (x) => (
+              <span className="row">
+                <span className="muted">Ce CI {x.label}</span>
+                {x.type === 'connected_to' && x.verify && <Badge tone="warn">sens à vérifier</Badge>}
+              </span>
+            ),
+          },
           { key: 'other', label: 'CI', render: (x) => <CILink id={x.other.id} name={x.other.name} ref={x.other.ref} /> },
           { key: 'class', label: 'Classe', render: (x) => x.other.class_label },
           { key: 'ports', label: 'Ports', render: (x) => (x.local_port || x.remote_port ? <span className="mono small">{x.local_port || '?'} ↔ {x.remote_port || '?'}</span> : '') },
@@ -52,16 +66,31 @@ function Relations({ ci, write, onChange }: { ci: any; write: boolean; onChange:
             align: 'right',
             render: (x) =>
               write && (
-                <IconButton
-                  icon="trash"
-                  label="Supprimer la relation"
-                  onClick={() => run(() => api.del(`/api/cmdb/relations/${x.id}`), 'Relation supprimée').then(() => { r.reload(); onChange() })}
-                />
+                <span className="row" style={{ justifyContent: 'flex-end' }}>
+                  {x.type === 'connected_to' && (
+                    <>
+                      {x.verify && (
+                        <Button variant="ghost" icon="check" disabled={busy} onClick={() => setDirection(x, false)}>
+                          Le sens est bon
+                        </Button>
+                      )}
+                      <Button variant="ghost" icon="change" disabled={busy} onClick={() => setDirection(x, true)}>
+                        Inverser le sens
+                      </Button>
+                    </>
+                  )}
+                  <IconButton
+                    icon="trash"
+                    label="Supprimer la relation"
+                    disabled={busy}
+                    onClick={() => run(() => api.del(`/api/cmdb/relations/${x.id}`), 'Relation supprimée').then(changed)}
+                  />
+                </span>
               ),
           },
         ]}
       />
-      {adding && <RelationForm ciId={ci.id} onClose={() => setAdding(false)} onSaved={() => { r.reload(); onChange() }} />}
+      {adding && <RelationForm ciId={ci.id} ciName={ci.name} onClose={() => setAdding(false)} onSaved={changed} />}
     </Panel>
   )
 }
@@ -161,6 +190,8 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
   const [del, setDel] = useState(false)
   const [qr, setQr] = useState(false)
   const [addContact, setAddContact] = useState(false)
+  // Le fil d'Ariane ne se recharge pas seul : il est remonté quand une relation change.
+  const [trail, setTrail] = useState(0)
   const { run } = useAction()
   if (r.loading && !r.data) return <Loading />
   if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} />
@@ -234,7 +265,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
           </Button>
         </div>
       )}
-      <CITrail ci={ci} />
+      <CITrail key={trail} ci={ci} />
       {allCIPanels.filter((p) => !p.perm || can(p.perm)).map((p) => (
         <Suspense key={p.id} fallback={null}>
           <p.component ci={ci} />
@@ -333,7 +364,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
           </div>
         </div>
       )}
-      {tab === 'relations' && <Relations ci={ci} write={write} onChange={r.reload} />}
+      {tab === 'relations' && <Relations ci={ci} write={write} onChange={() => { r.reload(); setTrail((n) => n + 1) }} />}
       {tab === 'impact' && <Impact ci={ci} />}
       {tab === 'tickets' && <Tickets ci={ci} />}
       {tab === 'history' && <History ci={ci} />}
