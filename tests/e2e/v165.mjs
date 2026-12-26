@@ -72,16 +72,18 @@ const R = {
 await admin('PUT', `/api/cmdb/cis/${old}`, { status: 'retired' })
 
 let v = await view('physical')
-ok([box, sw, pve, vm, rack].every((x) => has(v, x)), 'physique : les CI reliés sont là')
-ok(edge(v, R.connected)?.source_port === 'Gi1' && edge(v, R.connected)?.target_port === 'LAN1', 'physique : « connecté à » avec ses ports', edge(v, R.connected))
-ok(edge(v, R.connected2)?.label === 'connecté à' && edge(v, R.hosts)?.label === 'héberge' && edge(v, R.located)?.label === 'situé dans', 'physique : connecté à, héberge, situé dans')
+ok([box, sw, pve, vm].every((x) => has(v, x)), 'physique : les CI reliés sont là')
+// Depuis la 1.7, l'emplacement est un texte sous le CI : ni trait, ni nœud pour la baie.
+ok(!has(v, rack) && v.nodes.find((n) => n.id === pve)?.location === `baie-${RUN}`, 'physique : emplacement en texte', v.nodes.find((n) => n.id === pve))
+ok(edge(v, R.connected)?.source_port === 'Gi1' && edge(v, R.connected)?.target_port === 'LAN1', 'physique : « branché sur » avec ses ports', edge(v, R.connected))
+ok(edge(v, R.connected2)?.label === 'branché sur' && edge(v, R.hosts)?.label === 'héberge' && !edge(v, R.located), 'physique : branché sur, héberge')
 ok(!has(v, old), 'physique : un CI retiré n’est pas ajouté')
 ok(!has(v, alone) && !has(v, contract), 'physique : ni CI isolé, ni contrat')
 
 const link = (await admin('POST', '/api/topology/links', { a_ci: sw, b_ci: pve, a_port: '', b_port: '', note: '' })).data
 v = await view('physical')
 const between = v.edges.filter((e) => [e.source, e.target].sort().join() === [sw, pve].sort().join())
-ok(between.length === 1 && between[0].link_id, 'physique : un lien réseau et « connecté à » ne font qu’un trait', between)
+ok(between.length === 1 && between[0].link_id, 'physique : un lien réseau et « branché sur » ne font qu’un trait', between)
 await admin('DELETE', `/api/topology/links/${between[0]?.link_id ?? link?.id}`)
 
 v = await view('services')
@@ -90,10 +92,10 @@ ok(edge(v, R.depends)?.label === 'dépend de' && edge(v, R.installed)?.label ===
 ok(!has(v, contract) && !has(v, old), 'services : ni contrat, ni CI retiré')
 
 v = await view('logical')
-ok(edge(v, R.connected2) && edge(v, R.hosts), 'logique : connecté à et héberge entre les CI présents')
+ok(edge(v, R.connected2) && edge(v, R.hosts), 'logique : branché sur et héberge entre les CI présents')
 
 const shown = new Set([...(await view('physical')).edges, ...(await view('services')).edges].map((e) => e.id))
-ok(['connected', 'connected2', 'hosts', 'located', 'depends', 'installed'].every((k) => shown.has(R[k])), 'chaque relation technique est visible dans une vue')
+ok(['connected', 'connected2', 'hosts', 'depends', 'installed'].every((k) => shown.has(R[k])), 'chaque relation technique est visible dans une vue')
 
 console.log(fails ? `\n${fails} échec(s)` : '\nTout est OK')
 process.exit(fails ? 1 : 0)
