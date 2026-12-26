@@ -62,7 +62,7 @@ function DeviceInspector({ scene, device: d, editable, activePort, onPort, onSel
   const links = useMemo(() => connections(scene, d), [scene, d])
   const ports = useMemo(() => networkPorts([d], scene.cables), [d, scene.cables])
   return (
-    <Frame title={d.label} subtitle={[d.class_label, d.device_type].filter(Boolean).join(' · ')} onClose={onClose}>
+    <Frame title={d.label} subtitle={d.class_label} onClose={onClose}>
       <div className="row">
         {d.online !== null && <OnlineDot online={d.online} />}
         {d.status && <CIStatus s={d.status} />}

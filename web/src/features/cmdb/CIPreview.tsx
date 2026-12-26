@@ -2,7 +2,6 @@ import { useApi } from '@/lib/hooks'
 import { Drawer } from '@/components/ui'
 import { CIStatus, Crit } from '@/components/itsm'
 import { CIView } from './CIDetail'
-import { classType } from './common'
 
 /** Aperçu d'un CI dans le tiroir latéral (1.5.1) : la fiche, sans quitter la liste. */
 export function CIPreview({ id, onClose }: { id: string; onClose: () => void }) {
@@ -15,7 +14,7 @@ export function CIPreview({ id, onClose }: { id: string; onClose: () => void }) 
         ci && (
           <span className="row">
             <span className="mono">{ci.ref}</span>
-            <span>{classType(ci.class_label, ci.attrs?.device_type)}</span>
+            <span>{ci.class_label}</span>
             <CIStatus s={ci.status} />
             <Crit c={ci.criticality} />
           </span>

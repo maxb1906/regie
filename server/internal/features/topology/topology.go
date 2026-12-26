@@ -18,6 +18,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/core"
 	"github.com/maxb1906/regie/server/internal/deps"
+	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	"github.com/maxb1906/regie/server/internal/features/discovery"
 	"github.com/maxb1906/regie/server/internal/rbac"
 )
@@ -273,7 +274,7 @@ func (f *feature) getDevice(w http.ResponseWriter, r *http.Request) {
 
 // candidates : CI réseau avec IP pas encore collectés.
 func (f *feature) candidates(w http.ResponseWriter, r *http.Request) {
-	rows, err := f.d.DB.Query(r.Context(), `SELECT c.id::text, c.name, c.class_id, c.ip, coalesce(c.attrs->>'device_type','') FROM cis c
+	rows, err := f.d.DB.Query(r.Context(), `SELECT c.id::text, c.name, c.class_id, c.ip, coalesce(c.attrs->>'device_type',''), `+cmdb.KindSQL("k", "c")+` FROM cis c JOIN cmdb_classes k ON k.id=c.class_id
 		WHERE c.class_id IN ('network','peripheral','server') AND c.ip <> '' AND c.status <> 'retired'
 		AND NOT EXISTS (SELECT 1 FROM topo_devices d WHERE d.ci_id=c.id) ORDER BY (c.class_id='network') DESC, c.name LIMIT 500`)
 	if err != nil {
@@ -283,9 +284,9 @@ func (f *feature) candidates(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []map[string]any{}
 	for rows.Next() {
-		var id, name, class, ip, typ string
-		if rows.Scan(&id, &name, &class, &ip, &typ) == nil {
-			out = append(out, map[string]any{"id": id, "name": name, "class_id": class, "ip": ip, "device_type": typ})
+		var id, name, class, ip, typ, label string
+		if rows.Scan(&id, &name, &class, &ip, &typ, &label) == nil {
+			out = append(out, map[string]any{"id": id, "name": name, "class_id": class, "ip": ip, "device_type": typ, "class_label": label})
 		}
 	}
 	core.OK(w, out)

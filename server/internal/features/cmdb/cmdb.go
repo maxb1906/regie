@@ -217,7 +217,7 @@ type CI struct {
 // Ref formate le numéro d'un CI.
 func Ref(n int64) string { return fmt.Sprintf("CI-%06d", n) }
 
-const ciCols = `c.id::text, c.number, c.class_id, k.label, k.family, c.name, c.status, c.to_check, c.site_id::text, s.name,
+var ciCols = `c.id::text, c.number, c.class_id, `+KindSQL("k", "c")+`, k.family, c.name, c.status, c.to_check, c.site_id::text, s.name,
 	c.owner_contact_id::text, ct.name, c.suggested_user, c.criticality, c.manufacturer, c.model, c.serial, c.asset_tag, c.ip, c.macs,
 	c.machine_id::text, c.device_id::text, c.machine_key, c.rack_u, c.rack_height, c.attrs, c.sources, c.description, c.last_auto_at,
 	c.created_at, c.updated_at, m.online, m.group_id::text,
@@ -442,6 +442,9 @@ func ciFilter(r *http.Request, p *rbac.Principal) (string, []any) {
 	if v := q.Get("class"); v != "" {
 		add("c.class_id = ANY(string_to_array($?, ','))", v)
 	}
+	if v := q.Get("type"); v != "" {
+		add("c.attrs->>'device_type' = $?", v)
+	}
 	if v := q.Get("family"); v != "" {
 		add("k.family = $?", v)
 	}
@@ -480,7 +483,7 @@ func parseRef(s string) (int64, bool) {
 }
 
 func ciOrder(r *http.Request) string {
-	cols := map[string]string{"name": "lower(c.name)", "ref": "c.number", "class": "k.label", "status": "c.status", "site": "s.name",
+	cols := map[string]string{"name": "lower(c.name)", "ref": "c.number", "class": "lower(" + KindSQL("k", "c") + ")", "status": "c.status", "site": "s.name",
 		"owner": "ct.name", "criticality": "array_position(ARRAY['critical','high','medium','low'], c.criticality)", "updated_at": "c.updated_at"}
 	col, ok := cols[r.URL.Query().Get("sort")]
 	if !ok {
@@ -964,7 +967,7 @@ func (f *feature) updateCI(w http.ResponseWriter, r *http.Request) {
 	}
 	if classID != c.ClassID {
 		set("class_id", classID)
-		changes = append(changes, change{"class_id", "", c.ClassLabel, cl.Label})
+		changes = append(changes, change{"class_id", "", classes[c.ClassID].Label, cl.Label})
 	}
 	if in.Status != nil && *in.Status != c.Status {
 		if !slices.Contains(Statuses, *in.Status) {

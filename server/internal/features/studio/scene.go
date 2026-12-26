@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/core"
 	"github.com/maxb1906/regie/server/internal/deps"
+	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 	"github.com/maxb1906/regie/server/internal/rbac"
 )
@@ -183,7 +184,7 @@ func loadDevices(ctx context.Context, d *deps.Deps, ids []string) ([]Device, []C
 }
 
 func loadCIs(ctx context.Context, d *deps.Deps, ids []string) ([]ciRow, error) {
-	rows, err := d.DB.Query(ctx, `SELECT c.id::text, c.name, c.class_id, cl.label, coalesce(c.attrs->>'device_type',''), c.manufacturer, c.model, c.ip,
+	rows, err := d.DB.Query(ctx, `SELECT c.id::text, c.name, c.class_id, `+cmdb.KindSQL("cl", "c")+`, coalesce(c.attrs->>'device_type',''), c.manufacturer, c.model, c.ip,
 		c.status, c.criticality, c.machine_id::text, m.online,
 		(SELECT count(*) FROM alerts al WHERE al.machine_id=c.machine_id AND al.state='open'),
 		(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.type = ANY($2::text[]) AND t.status_category NOT IN ('resolved','closed')),

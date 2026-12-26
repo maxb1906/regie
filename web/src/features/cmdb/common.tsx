@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { Button, Check, Field, Input, Modal, Notice, Select, Textarea, useAction } from '@/components/ui'
+import { kindGroups, kindValue, parseKind, typeOptions, type KindClass } from './kind'
 import { CIPicker, ciStatus, ContactPicker, criticality, relationLabels } from '@/components/itsm'
 
 export interface ClassField {
@@ -52,10 +53,41 @@ function AttrInput({ f, value, onChange }: { f: ClassField; value: any; onChange
   }
 }
 
-/** « Serveur · NAS » : la même écriture partout (CMDB, découverte, aperçu). */
-export const classType = (label?: string, type?: string) => [label, type].filter(Boolean).join(' · ')
+/** Le champ unique « Classe » : classe et type choisis ensemble. */
+export function KindSelect({ classes, classId, type, onChange, ...rest }: { classes: CIClass[]; classId: string; type?: string; onChange: (classId: string, type: string) => void; disabled?: boolean }) {
+  return (
+    <select className="input select" {...rest} value={kindValue(classId, type)} onChange={(e) => { const k = parseKind(e.target.value); onChange(k.classId, k.type) }}>
+      {kindGroups(classes, (c) => `${c.label} (sans précision)`).map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
 
-const typeOptions = (cls?: CIClass) => cls?.fields.find((f) => f.key === 'device_type')?.options ?? []
+/** Le même champ en filtre : une classe entière, ou un type. Valeur vide : tout. */
+export function KindFilter({ classes, value, onChange, extra }: { classes: KindClass[]; value: string; onChange: (v: string) => void; extra?: { value: string; label: string } }) {
+  return (
+    <select className="input select" aria-label="Classe" style={{ width: 'auto' }} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Toutes classes</option>
+      {extra && <option value={extra.value}>{extra.label}</option>}
+      {kindGroups(classes, (c) => `${c.label} (tous)`).map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
 
 /** Attributs gardés en passant à une autre classe : champs communs, valeurs de liste encore proposées. */
 export function carryAttrs(attrs: Record<string, any>, to?: { fields: ClassField[] }) {
@@ -67,14 +99,13 @@ export function carryAttrs(attrs: Record<string, any>, to?: { fields: ClassField
   return kept
 }
 
-/** Ajout d'un équipement découvert : classe et type préremplis avec ce que Régie a reconnu. */
+/** Ajout d'un équipement découvert : classe préremplie avec ce que Régie a reconnu. */
 export function AddDevice({ device, onClose, onSaved }: { device: any; onClose: () => void; onSaved: () => void }) {
   const classes = useClasses()
   const [classId, setClassId] = useState<string>(device.class_id || 'peripheral')
-  const [type, setType] = useState<string>(device.class_id ? device.class_type : 'autre')
+  const [type, setType] = useState<string>(device.class_id ? device.class_type : '')
   const { run, busy } = useAction()
   const hardware = (classes.data ?? []).filter((c) => c.family === 'materiel')
-  const options = typeOptions(hardware.find((c) => c.id === classId))
   return (
     <Modal
       title={`Ajouter ${device.hostname || device.netbios || device.ip} à la CMDB`}
@@ -90,7 +121,7 @@ export function AddDevice({ device, onClose, onSaved }: { device: any; onClose: 
             disabled={!classes.data}
             onClick={() =>
               run(async () => {
-                await api.post('/api/cmdb/device-cis', { device_id: device.id, class_id: classId, device_type: options.includes(type) ? type : '' })
+                await api.post('/api/cmdb/device-cis', { device_id: device.id, class_id: classId, device_type: type })
                 onSaved()
                 onClose()
               }, 'Équipement ajouté à la CMDB')
@@ -102,28 +133,23 @@ export function AddDevice({ device, onClose, onSaved }: { device: any; onClose: 
       }
     >
       <div className="stack">
-        {!device.class_id && <p className="muted">Cet équipement n’a pas été reconnu : choisissez sa classe et son type.</p>}
+        {!device.class_id && <p className="muted">Cet équipement n’a pas été reconnu : choisissez sa classe.</p>}
         <Field label="Classe">
-          <Select value={classId} onChange={(e) => { setClassId(e.target.value); setType('') }} options={hardware.map((c) => ({ value: c.id, label: c.label }))} />
+          <KindSelect classes={hardware} classId={classId} type={type} onChange={(c, t) => { setClassId(c); setType(t) }} />
         </Field>
-        {options.length > 0 && (
-          <Field label="Type">
-            <Select value={options.includes(type) ? type : ''} onChange={(e) => setType(e.target.value)} options={[{ value: '', label: '—' }, ...options.map((o) => ({ value: o, label: o }))]} />
-          </Field>
-        )}
       </div>
     </Modal>
   )
 }
 
 /** Création ou modification d'un CI. */
-export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClose: () => void; onSaved: (id: string) => void; defaultClass?: string }) {
+export function CIForm({ ci, onClose, onSaved, defaultClass, defaultType }: { ci?: any; onClose: () => void; onSaved: (id: string) => void; defaultClass?: string; defaultType?: string }) {
   const classes = useClasses()
   const sites = useApi<any[]>('/api/sites')
   const [v, setV] = useState<any>(() =>
     ci
       ? { ...ci, attrs: { ...(ci.attrs ?? {}) } }
-      : { class_id: defaultClass ?? 'workstation', name: '', status: 'in_service', criticality: 'medium', attrs: {}, site_id: null, owner_contact_id: null },
+      : { class_id: defaultClass ?? 'workstation', name: '', status: 'in_service', criticality: 'medium', attrs: defaultType ? { device_type: defaultType } : {}, site_id: null, owner_contact_id: null },
   )
   const [owner, setOwner] = useState<{ id: string; name: string } | null>(ci?.owner_contact_id ? { id: ci.owner_contact_id, name: ci.owner_name } : null)
   const { run, busy } = useAction()
@@ -136,12 +162,18 @@ export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClo
   // Changement de classe : ce que la nouvelle classe ne reprend pas sera effacé.
   const original = classes.data?.find((c) => c.id === ci?.class_id)
   const moved = !!ci && v.class_id !== ci.class_id
-  const lost = moved && cls ? (original?.fields ?? []).filter((f) => ci.attrs?.[f.key] != null && ci.attrs[f.key] !== '' && ci.attrs[f.key] !== false && !(f.key in carryAttrs(ci.attrs, cls))) : []
-  const setClass = (id: string) => {
+  const lost = moved && cls ? (original?.fields ?? []).filter((f) => f.key !== 'device_type' && ci.attrs?.[f.key] != null && ci.attrs[f.key] !== '' && ci.attrs[f.key] !== false && !(f.key in carryAttrs(ci.attrs, cls))) : []
+  const setKind = (id: string, type: string) => {
     const to = classes.data?.find((c) => c.id === id)
-    // Revenir à la classe d'origine rend ses valeurs.
-    setV((x: any) => ({ ...x, class_id: id, attrs: id === ci?.class_id ? { ...(ci.attrs ?? {}) } : carryAttrs(x.attrs, to) }))
+    setV((x: any) => {
+      // Revenir à la classe d'origine rend ses valeurs.
+      const attrs = id === x.class_id ? { ...x.attrs } : id === ci?.class_id ? { ...(ci.attrs ?? {}) } : carryAttrs(x.attrs, to)
+      if (typeOptions(to).length > 0) attrs.device_type = type
+      return { ...x, class_id: id, attrs }
+    })
   }
+  // Avec un agent, la classe suit le système : seul le type reste au choix.
+  const choices = (classes.data ?? []).filter((c) => !ci?.machine_id || c.id === ci.class_id)
 
   const save = () =>
     run(async () => {
@@ -196,8 +228,8 @@ export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClo
         </div>
       )}
       <div className="form-grid">
-        <Field label="Classe" hint={ci?.machine_id ? 'Déduite du système par l’agent' : undefined}>
-          <Select value={v.class_id} disabled={!!ci?.machine_id} onChange={(e) => setClass(e.target.value)} options={(classes.data ?? []).map((c) => ({ value: c.id, label: c.label }))} />
+        <Field label="Classe" hint={ci?.machine_id ? 'Limitée au système lu par l’agent' : undefined}>
+          <KindSelect classes={choices} classId={v.class_id} type={v.attrs?.device_type} onChange={setKind} />
         </Field>
         <Field label="Nom" hint={nameFromAgent ? 'Nom de l’ordinateur, lu par l’agent' : auto('name') ? 'Proposé par la découverte réseau : modifiable' : undefined}>
           <Input value={v.name} onChange={(e) => set('name', e.target.value)} disabled={nameFromAgent} autoFocus={!nameFromAgent} />
@@ -239,7 +271,7 @@ export function CIForm({ ci, onClose, onSaved, defaultClass }: { ci?: any; onClo
             </Field>
           </>
         )}
-        {(cls?.fields ?? []).map((f) =>
+        {(cls?.fields ?? []).filter((f) => !(f.key === 'device_type' && typeOptions(cls).length > 0)).map((f) =>
           f.type === 'bool' ? (
             <div key={f.key} className="field">
               <AttrInput f={f} value={v.attrs[f.key]} onChange={(x) => setAttr(f.key, x)} />

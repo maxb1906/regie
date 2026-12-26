@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/core"
 	"github.com/maxb1906/regie/server/internal/deps"
+	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	"github.com/maxb1906/regie/server/internal/rbac"
 )
 
@@ -151,7 +152,7 @@ func loadSimGraph(ctx context.Context, d *deps.Deps) ([]Relation, []ciInfo, erro
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
-	rows, err = d.DB.Query(ctx, `SELECT c.id::text, c.name, c.class_id, k.label, c.criticality
+	rows, err = d.DB.Query(ctx, `SELECT c.id::text, c.name, c.class_id, `+cmdb.KindSQL("k", "c")+`, c.criticality
 		FROM cis c JOIN cmdb_classes k ON k.id=c.class_id
 		WHERE c.status <> 'retired' AND c.id IN (
 			SELECT source_id FROM ci_relations WHERE type = ANY($1)

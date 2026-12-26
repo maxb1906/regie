@@ -12,6 +12,7 @@ import (
 	"github.com/maxb1906/regie/server/internal/auth"
 	"github.com/maxb1906/regie/server/internal/core"
 	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
+	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	"github.com/maxb1906/regie/server/internal/features/tickets"
 )
 
@@ -369,7 +370,7 @@ func (f *feature) order(w http.ResponseWriter, r *http.Request) {
 // myCIs : équipements dont le contact est l'utilisateur principal ou un contact.
 func (f *feature) myCIs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	rows, err := f.d.DB.Query(ctx, `SELECT c.id::text, 'CI-'||lpad(c.number::text, 6, '0'), c.name, cl.label, c.status, c.manufacturer, c.model, c.serial,
+	rows, err := f.d.DB.Query(ctx, `SELECT c.id::text, 'CI-'||lpad(c.number::text, 6, '0'), c.name, `+cmdb.KindSQL("cl", "c")+`, c.status, c.manufacturer, c.model, c.serial,
 		c.machine_id IS NOT NULL, c.owner_contact_id::text = $1, m.last_seen
 		FROM cis c JOIN cmdb_classes cl ON cl.id=c.class_id LEFT JOIN machines m ON m.id=c.machine_id
 		WHERE c.status <> 'retired' AND (c.owner_contact_id::text=$1 OR EXISTS (SELECT 1 FROM ci_contacts cc WHERE cc.ci_id=c.id AND cc.contact_id::text=$1))

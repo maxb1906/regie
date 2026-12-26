@@ -73,7 +73,7 @@ for (const [id, cls, type] of [[NAS, 'server', 'NAS'], [RTR, 'network', 'routeur
   const d = await dev(id)
   ok(d.class_id === cls && d.class_type === type && !d.in_cmdb, `découverte : ${d.ip} → ${cls || 'non identifié'} ${type}`, d)
 }
-ok((await dev(NAS)).class_label === classes.find((c) => c.id === 'server').label, 'découverte : libellé de la classe CMDB')
+ok((await dev(NAS)).class_label === 'NAS', 'découverte : libellé unique (1.6.3)')
 const none = await devices('?class=none')
 ok(none.some((d) => d.id === INC) && none.every((d) => !d.class_id), 'filtre « non identifié »', none)
 ok((await devices('?class=server')).every((d) => d.class_id === 'server'), 'filtre par classe')
