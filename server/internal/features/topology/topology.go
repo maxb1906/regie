@@ -671,14 +671,20 @@ type LinkRow struct {
 	CreatedBy string    `json:"created_by"`
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
+
+	// Sens du lien, résolu par linkUpstream.
+	upSide         string
+	relation, rank int
 }
 
 const linkSQL = `SELECT l.id::text, l.a_ci::text, a.name, l.a_port, l.b_ci::text, b.name, l.b_port, l.kind, l.manual, l.hidden, l.conflict, l.note,
-	l.created_by, l.first_seen, l.last_seen FROM topo_links l JOIN cis a ON a.id=l.a_ci JOIN cis b ON b.id=l.b_ci`
+	l.created_by, l.first_seen, l.last_seen, l.up_side, ` + linkRelationSQL + `, cmdb_net_upstream(l.a_ci, l.b_ci)
+	FROM topo_links l JOIN cis a ON a.id=l.a_ci JOIN cis b ON b.id=l.b_ci`
 
 func scanLink(row pgx.Row) (LinkRow, error) {
 	var l LinkRow
-	err := row.Scan(&l.ID, &l.A, &l.AName, &l.APort, &l.B, &l.BName, &l.BPort, &l.Kind, &l.Manual, &l.Hidden, &l.Conflict, &l.Note, &l.CreatedBy, &l.FirstSeen, &l.LastSeen)
+	err := row.Scan(&l.ID, &l.A, &l.AName, &l.APort, &l.B, &l.BName, &l.BPort, &l.Kind, &l.Manual, &l.Hidden, &l.Conflict, &l.Note, &l.CreatedBy, &l.FirstSeen, &l.LastSeen,
+		&l.upSide, &l.relation, &l.rank)
 	return l, err
 }
 
@@ -723,6 +729,8 @@ func (f *feature) createLink(w http.ResponseWriter, r *http.Request) {
 		B     string `json:"b_ci"`
 		BPort string `json:"b_port"`
 		Note  string `json:"note"`
+		// Amont choisi : a_ci ou b_ci. Vide : déduit.
+		Upstream string `json:"upstream_ci"`
 	}
 	if err := core.Decode(r, &in); err != nil {
 		core.Fail(w, r, err)
@@ -732,17 +740,31 @@ func (f *feature) createLink(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, core.ErrBadRequest("Choisissez deux CI différents"))
 		return
 	}
+	if in.Upstream != "" && in.Upstream != in.A && in.Upstream != in.B {
+		core.Fail(w, r, core.ErrBadRequest("L'amont est l'un des deux CI reliés"))
+		return
+	}
 	l := canon(in.A, strings.TrimSpace(in.APort), in.B, strings.TrimSpace(in.BPort), "manual")
+	// canon a pu échanger les extrémités : le côté se lit après.
+	side := ""
+	switch in.Upstream {
+	case "":
+	case l.A:
+		side = "a"
+	default:
+		side = "b"
+	}
 	ctx := r.Context()
 	var id string
-	err := f.d.DB.QueryRow(ctx, `INSERT INTO topo_links(a_ci, a_port, b_ci, b_port, kind, manual, note, created_by) VALUES ($1,$2,$3,$4,'manual',true,$5,$6)
-		ON CONFLICT (a_ci, a_port, b_ci, b_port) DO UPDATE SET manual=true, hidden=false, note=EXCLUDED.note RETURNING id::text`,
-		l.A, l.APort, l.B, l.BPort, strings.TrimSpace(in.Note), core.ActorFrom(ctx).Username).Scan(&id)
+	err := f.d.DB.QueryRow(ctx, `INSERT INTO topo_links(a_ci, a_port, b_ci, b_port, kind, manual, note, created_by, up_side) VALUES ($1,$2,$3,$4,'manual',true,$5,$6,$7)
+		ON CONFLICT (a_ci, a_port, b_ci, b_port) DO UPDATE SET manual=true, hidden=false, note=EXCLUDED.note,
+			up_side=CASE WHEN EXCLUDED.up_side='' THEN topo_links.up_side ELSE EXCLUDED.up_side END RETURNING id::text`,
+		l.A, l.APort, l.B, l.BPort, strings.TrimSpace(in.Note), core.ActorFrom(ctx).Username, side).Scan(&id)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
 	}
-	_ = f.d.Audit.Record(ctx, "topology.link_create", l.A+" ↔ "+l.B, "", map[string]any{"a_port": l.APort, "b_port": l.BPort})
+	_ = f.d.Audit.Record(ctx, "topology.link_create", l.A+" ↔ "+l.B, "", map[string]any{"a_port": l.APort, "b_port": l.BPort, "up_side": side})
 	go func() { _ = f.rebuild(context.WithoutCancel(ctx)) }()
 	core.OK(w, map[string]any{"id": id})
 }
@@ -751,9 +773,14 @@ func (f *feature) updateLink(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Hidden *bool   `json:"hidden"`
 		Note   *string `json:"note"`
+		UpSide *string `json:"up_side"` // amont : source (a) | target (b)
 	}
 	if err := core.Decode(r, &in); err != nil {
 		core.Fail(w, r, err)
+		return
+	}
+	if in.UpSide != nil && *in.UpSide != "source" && *in.UpSide != "target" {
+		core.Fail(w, r, core.ErrBadRequest("Amont invalide : source ou target"))
 		return
 	}
 	ctx := r.Context()
@@ -766,6 +793,16 @@ func (f *feature) updateLink(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Note != nil {
 		if _, err := f.d.DB.Exec(ctx, `UPDATE topo_links SET note=$2 WHERE id::text=$1`, id, strings.TrimSpace(*in.Note)); err != nil {
+			core.Fail(w, r, err)
+			return
+		}
+	}
+	if in.UpSide != nil {
+		tag, err := f.d.DB.Exec(ctx, `UPDATE topo_links SET up_side=$2 WHERE id::text=$1`, id, map[string]string{"source": "a", "target": "b"}[*in.UpSide])
+		if err == nil && tag.RowsAffected() == 0 {
+			err = core.ErrNotFound("Lien introuvable")
+		}
+		if err != nil {
 			core.Fail(w, r, err)
 			return
 		}

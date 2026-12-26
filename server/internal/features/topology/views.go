@@ -44,6 +44,9 @@ type Node struct {
 	Count       int     `json:"count,omitempty"`
 	Container   bool    `json:"container,omitempty"` // CI affiché comme un groupe (1.5.1)
 	Added       bool    `json:"added,omitempty"`     // placé à la main sur la vue (1.5.1)
+	// Cadre automatique : contient au moins un CI présent, et n'est pas refusé (1.7).
+	AutoContainer bool   `json:"auto_container"`
+	Location      string `json:"location"` // « Baie A · U12 », « Local technique » (1.7)
 }
 
 // Edge : arête d'une vue.
@@ -60,6 +63,8 @@ type Edge struct {
 	Conflict   string `json:"conflict,omitempty"`
 	Note       string `json:"note,omitempty"`
 	LinkID     string `json:"link_id,omitempty"`
+	Upstream   string `json:"upstream,omitempty"` // source | target : l'amont d'une connexion réseau (1.7)
+	Verify     bool   `json:"verify"`             // sens à confirmer (1.7)
 }
 
 // Layout : mise en forme enregistrée d'une vue.
@@ -163,7 +168,10 @@ var nodeSQL = `SELECT c.id::text, c.name, c.class_id, ` + cmdb.KindSQL("cl", "c"
 	(SELECT count(*) FROM alerts al WHERE al.machine_id=c.machine_id AND al.state='open'),
 	(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.type = ANY($2::text[]) AND t.status_category NOT IN ('resolved','closed')),
 	(SELECT count(*) FROM patches_missing pm WHERE pm.machine_id=c.machine_id),
-	d.ci_id IS NOT NULL, coalesce(d.last_error,'')
+	d.ci_id IS NOT NULL, coalesce(d.last_error,''),
+	coalesce((SELECT p.name || CASE WHEN p.class_id='rack' AND c.rack_u IS NOT NULL THEN ' · U' || c.rack_u ELSE '' END
+		FROM ci_relations lr JOIN cis p ON p.id=lr.target_id WHERE lr.type='located_in' AND lr.source_id=c.id AND p.status <> 'retired'
+		ORDER BY (p.class_id='rack') DESC, lr.created_at, lr.id LIMIT 1), '')
 	FROM cis c JOIN cmdb_classes cl ON cl.id=c.class_id LEFT JOIN machines m ON m.id=c.machine_id LEFT JOIN topo_devices d ON d.ci_id=c.id`
 
 // nodes charge les CI demandés (filtrés par site si indiqué).
@@ -186,7 +194,7 @@ func (f *feature) nodes(ctx context.Context, ids []string, site string) (map[str
 	for rows.Next() {
 		n := &Node{Kind: "ci"}
 		if err := rows.Scan(&n.ID, &n.Label, &n.ClassID, &n.ClassLabel, &n.Family, &n.DeviceType, &n.IP, &n.Status, &n.Criticality, &n.MachineID, &n.Online,
-			&n.Alerts, &n.Incidents, &n.Patches, &n.Collected, &n.PollError); err != nil {
+			&n.Alerts, &n.Incidents, &n.Patches, &n.Collected, &n.PollError, &n.Location); err != nil {
 			return nil, err
 		}
 		if n.MachineID == nil {
@@ -220,7 +228,7 @@ func (f *feature) getView(w http.ResponseWriter, r *http.Request) {
 	case "logical":
 		nodes, edges, extra, err = f.logical(ctx, site)
 	case "services":
-		nodes, edges, err = f.services(ctx, site)
+		nodes, err = f.services(ctx, site)
 	default:
 		core.Fail(w, r, core.ErrNotFound("Vue inconnue"))
 		return
@@ -230,7 +238,7 @@ func (f *feature) getView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lay := f.layout(ctx, kind, site)
-	nodes, err = f.withGroups(ctx, nodes, lay.Added, site)
+	nodes, err = f.withGroups(ctx, kind, nodes, lay.Added, site)
 	if err != nil {
 		core.Fail(w, r, err)
 		return
@@ -269,7 +277,7 @@ func (f *feature) physical(ctx context.Context, site string) ([]*Node, []Edge, e
 	for _, l := range links {
 		ids = append(ids, l.A, l.B)
 	}
-	related, err := f.relatedCIs(ctx, viewRelations["physical"])
+	related, err := f.relatedCIs(ctx, physicalRelations)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -285,8 +293,9 @@ func (f *feature) physical(ctx context.Context, site string) ([]*Node, []Edge, e
 		if m[l.A] == nil || m[l.B] == nil {
 			continue
 		}
+		upstream, verify := linkUpstream(l.upSide, l.relation, l.rank)
 		edges = append(edges, Edge{ID: l.ID, LinkID: l.ID, Source: l.A, Target: l.B, SourcePort: l.APort, TargetPort: l.BPort, Kind: l.Kind,
-			Manual: l.Manual, Hidden: l.Hidden, Conflict: l.Conflict, Note: l.Note})
+			Manual: l.Manual, Hidden: l.Hidden, Conflict: l.Conflict, Note: l.Note, Upstream: upstream, Verify: verify})
 	}
 	return sorted(m), edges, nil
 }
@@ -398,7 +407,7 @@ func (f *feature) logical(ctx context.Context, site string) ([]*Node, []Edge, ma
 					gwNodes[target] = &Node{ID: target, Label: "Passerelle " + g, Kind: "gateway", IP: g}
 				}
 			}
-			edges = append(edges, Edge{ID: sid + "→" + target, Source: sid, Target: target, Kind: "gateway", Label: "passerelle"})
+			edges = append(edges, Edge{ID: sid + "→" + target, Source: sid, Target: target, Kind: "gateway", Label: "passerelle", Upstream: "target"})
 		}
 	}
 	all := sorted(subs)
@@ -421,18 +430,19 @@ func (f *feature) logical(ctx context.Context, site string) ([]*Node, []Edge, ma
 }
 
 // services : services métier et applications, et ce dont ils dépendent, plus les
-// CI qui dépendent l'un de l'autre sans qu'un service y mène (1.6.5).
-func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, error) {
-	type rel struct{ id, typ, src, dst string }
+// CI qui dépendent l'un de l'autre sans qu'un service y mène (1.6.5). Suit les
+// relations tracées dans cette vue ; withRelations ajoute les traits.
+func (f *feature) services(ctx context.Context, site string) ([]*Node, error) {
+	type rel struct{ src, dst string }
 	var rels []rel
-	rows, err := f.d.DB.Query(ctx, `SELECT id::text, type, source_id::text, target_id::text FROM ci_relations`)
+	rows, err := f.d.DB.Query(ctx, `SELECT source_id::text, target_id::text FROM ci_relations WHERE type = ANY($1)`, drawnRelations["services"])
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	adj := map[string][]int{}
 	for rows.Next() {
 		var x rel
-		if rows.Scan(&x.id, &x.typ, &x.src, &x.dst) == nil {
+		if rows.Scan(&x.src, &x.dst) == nil {
 			adj[x.src] = append(adj[x.src], len(rels))
 			adj[x.dst] = append(adj[x.dst], len(rels))
 			rels = append(rels, x)
@@ -442,7 +452,7 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 	start := []string{}
 	rows, err = f.d.DB.Query(ctx, `SELECT id::text FROM cis WHERE class_id IN ('service','application') AND status <> 'retired'`)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	for rows.Next() {
 		var id string
@@ -453,7 +463,7 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 	rows.Close()
 	related, err := f.relatedCIs(ctx, []string{"depends_on", "installed_on"})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	seen := map[string]int{}
 	queue := []string{}
@@ -461,7 +471,6 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 		seen[s] = 0
 		queue = append(queue, s)
 	}
-	used := map[int]bool{}
 	for len(queue) > 0 && len(seen) < 600 {
 		cur := queue[0]
 		queue = queue[1:]
@@ -470,10 +479,6 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 		}
 		for _, i := range adj[cur] {
 			x := rels[i]
-			if x.typ == "covered_by" || x.typ == "provided_by" {
-				continue
-			}
-			used[i] = true
 			other := x.dst
 			if other == cur {
 				other = x.src
@@ -495,18 +500,9 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 	}
 	m, err := f.nodes(ctx, ids, site)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	edges := []Edge{}
-	for i := range used {
-		x := rels[i]
-		if m[x.src] == nil || m[x.dst] == nil {
-			continue
-		}
-		edges = append(edges, Edge{ID: x.id, Source: x.src, Target: x.dst, Kind: x.typ, Label: cmdb.RelationTypes[x.typ][0]})
-	}
-	slices.SortFunc(edges, func(a, b Edge) int { return strings.Compare(a.ID, b.ID) })
-	return sorted(m), edges, nil
+	return sorted(m), nil
 }
 
 // racks : baies et leur contenu (relation « situé dans » + position en U).
