@@ -114,6 +114,13 @@ interface End {
  * répartis le long de ce côté : ports lisibles, câbles parallèles distincts.
  */
 export function routeEdges(edges: { id: string; top: string; bottom: string }[], boxes: Record<string, Rect>): Map<string, Route> {
+  const all = Object.values(boxes)
+  /** Un autre appareil se trouve-t-il entre les deux ? (Leurs cadres ne comptent pas.) */
+  const blocked = (t: Rect, b: Rect) => {
+    const [l, r] = t.x < b.x ? [t, b] : [b, t]
+    const [y0, y1] = [t.y + t.h / 2, b.y + b.h / 2].sort((p, q) => p - q)
+    return all.some((o) => o !== t && o !== b && o.x < r.x && o.x + o.w > l.x + l.w && o.y < y1 + 1 && o.y + o.h > y0 - 1 && !inside(t, o) && !inside(b, o))
+  }
   const ends = new Map<string, { start: End; end: End; top: string }>()
   const sides = new Map<string, { end: End; toward: number }[]>()
   for (const e of edges) {
@@ -129,6 +136,7 @@ export function routeEdges(edges: { id: string; top: string; bottom: string }[],
       ;[ss, es] = ['top', 'bottom']
     } else if (b.y < t.y + t.h + 20) {
       if (b.y + b.h + 20 <= t.y) [ss, es] = ['top', 'bottom']
+      else if ((b.x >= t.x + t.w || b.x + b.w <= t.x) && blocked(t, b)) es = 'bottom'
       else if (b.x >= t.x + t.w) [ss, es] = ['right', 'left']
       else if (b.x + b.w <= t.x) [ss, es] = ['left', 'right']
     }
@@ -160,6 +168,7 @@ export function routeEdges(edges: { id: string; top: string; bottom: string }[],
       const from = vertical(e.side) ? e.box.x : e.box.y
       e.at = clamp(to.at, from + MARGIN, from + len(e) - MARGIN)
     }
+    if (start.side === end.side) continue
     if (start.alone && end.alone) {
       if (len(start) > len(end)) align(start, end)
       else align(end, start)
@@ -173,11 +182,18 @@ export function routeEdges(edges: { id: string; top: string; bottom: string }[],
 
   // Coudes : un couloir par lien, sans croisement entre liens du même appareil.
   const fans = new Map<string, { id: string; a: Point; b: Point }[]>()
+  const around = new Map<string, { id: string; a: Point; b: Point }[]>()
   const out = new Map<string, Route>()
   for (const [id, { start, end, top }] of ends) {
     const a = pt(start)
     const b = pt(end)
     out.set(id, { points: [a, b], startSide: start.side, endSide: end.side, startSlot: start.slot, endSlot: end.slot })
+    if (start.side === end.side) {
+      // Tous les contournements d'une même rangée se partagent les couloirs.
+      const row = String(Math.round(Math.max(a.y, b.y) / 40))
+      around.set(row, [...(around.get(row) ?? []), { id, a, b }])
+      continue
+    }
     const v = vertical(start.side)
     const d = v ? b.x - a.x : b.y - a.y
     if (Math.abs(d) < 1) continue
@@ -195,6 +211,14 @@ export function routeEdges(edges: { id: string; top: string; bottom: string }[],
     list.forEach(({ id, a, b }, i) => {
       const m = (v ? a.y : a.x) + sign * (gap / 2 + (i - (list.length - 1) / 2) * lane)
       out.get(id)!.points = v ? [a, { x: a.x, y: m }, { x: b.x, y: m }, b] : [a, { x: m, y: a.y }, { x: m, y: b.y }, b]
+    })
+  }
+  // Contournement par le bas : le plus court au plus près.
+  for (const list of around.values()) {
+    list.sort((p, q) => Math.abs(p.b.x - p.a.x) - Math.abs(q.b.x - q.a.x))
+    list.forEach(({ id, a, b }, i) => {
+      const m = Math.max(a.y, b.y) + 26 + i * LANE
+      out.get(id)!.points = [a, { x: a.x, y: m }, { x: b.x, y: m }, b]
     })
   }
   return out

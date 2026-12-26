@@ -84,6 +84,20 @@ test('tracé : aval placé au-dessus ou à côté par l’opérateur', () => {
   assert.deepEqual([side.startSide, side.endSide], ['right', 'left'])
 })
 
+test('tracé : un lien latéral contourne par le bas l’appareil qui le masquerait', () => {
+  const boxes = { sw: box(0, 0), autre: box(300, 0), pve: box(600, 10) }
+  const r = routeEdges([{ id: 'a', top: 'sw', bottom: 'pve' }], boxes).get('a')!
+  assert.deepEqual([r.startSide, r.endSide], ['bottom', 'bottom'])
+  assert.ok(r.points[1].y > 74)
+  assert.equal(r.points[1].y, r.points[2].y)
+  // Deux contournements de la même rangée ne se superposent pas.
+  const two = routeEdges([{ id: 'a', top: 'sw', bottom: 'pve' }, { id: 'b', top: 'autre', bottom: 'loin' }], { ...boxes, loin: box(900, 0) })
+  assert.notEqual(two.get('a')!.points[1].y, two.get('b')!.points[1].y)
+  // Une zone qui contient les deux appareils n'est pas un obstacle.
+  const z = routeEdges([{ id: 'a', top: 'sw', bottom: 'pve' }], { sw: box(0, 0), pve: box(600, 10), zone: box(-50, -50, 1000, 300) }).get('a')!
+  assert.deepEqual([z.startSide, z.endSide], ['right', 'left'])
+})
+
 test('des câbles parallèles gardent des tracés distincts', () => {
   const m = routeEdges([{ id: 'a', top: 'sw', bottom: 'nas' }, { id: 'b', top: 'sw', bottom: 'nas' }], { sw: box(0, 0), nas: box(0, 200) })
   const [a, b] = [m.get('a')!, m.get('b')!]

@@ -1,0 +1,241 @@
+/* Topologie 1.7 : types de liens, cadres d'hébergement, légende.
+   Complète et surcharge les styles topo-* de styles.css. */
+.topo-wrap {
+  --topo-net: #2563eb;
+  --topo-host: #0d9488;
+  --topo-dep: #7c3aed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .topo-wrap {
+    --topo-net: #60a5fa;
+    --topo-host: #2dd4bf;
+    --topo-dep: #a78bfa;
+  }
+}
+:root[data-theme='dark'] .topo-wrap {
+  --topo-net: #60a5fa;
+  --topo-host: #2dd4bf;
+  --topo-dep: #a78bfa;
+}
+
+/* Liens */
+.topo-edge {
+  --edge: var(--topo-net);
+}
+.topo-edge-hosting {
+  --edge: var(--topo-host);
+}
+.topo-edge-dependency {
+  --edge: var(--topo-dep);
+}
+.topo-edge-conflict {
+  --edge: var(--bad);
+}
+.topo-edge-line {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 2.5;
+}
+.topo-edge-hosting .topo-edge-line {
+  stroke-width: 1.5;
+}
+.topo-edge-dependency .topo-edge-line {
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+}
+.topo-edge-conflict .topo-edge-line {
+  stroke-dasharray: 6 4;
+}
+.topo-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+.topo-edge-dot {
+  fill: var(--edge);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.topo-edge-arrow {
+  fill: var(--edge);
+  stroke: none;
+}
+.topo-port,
+.topo-edge-label {
+  fill: var(--text);
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  pointer-events: none;
+}
+.topo-edge-label {
+  fill: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 10px;
+}
+.topo-edge-ask {
+  cursor: pointer;
+  pointer-events: all;
+}
+.topo-edge-ask circle {
+  fill: var(--warn);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.topo-edge-ask text {
+  fill: #0f172a;
+  font: 700 11px var(--font-ui);
+}
+.topo-edge-masked {
+  opacity: 0.35;
+}
+.react-flow__edge:hover .topo-edge-line,
+.react-flow__edge:focus-visible .topo-edge-line,
+.topo-edge-lit .topo-edge-line {
+  stroke-width: 3.5;
+}
+.topo-edge-hosting.topo-edge-lit .topo-edge-line,
+.topo-edge-dependency.topo-edge-lit .topo-edge-line {
+  stroke-width: 2.5;
+}
+.topo-edge.topo-edge-selected .topo-edge-line {
+  stroke-width: 4.5;
+}
+.topo-dim {
+  opacity: 0.22;
+}
+.topo-edge.topo-dim {
+  opacity: 0.12;
+}
+
+/* Hébergement : le cadre porte l'information */
+.topo-cigroup {
+  border: 2px solid color-mix(in srgb, var(--topo-host) 70%, var(--surface));
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--topo-host) 7%, transparent);
+}
+.topo-cigroup-head {
+  height: 44px;
+  border-bottom-color: color-mix(in srgb, var(--topo-host) 35%, var(--line));
+  border-radius: 5px 5px 0 0;
+}
+
+/* Sous-réseau : pas de second cadre, celui de React Flow */
+.topo-canvas .react-flow__node-group {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Emplacement : à la suite de l'IP, à la ligne si la place manque */
+.topo-sub-parts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  line-height: 1.25;
+  white-space: normal;
+}
+.topo-sub-parts > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topo-loc {
+  font-family: var(--font-ui);
+}
+.topo-cigroup-head .topo-sub-parts {
+  flex-wrap: nowrap;
+}
+
+/* Points d'accroche : visibles seulement quand ils servent */
+.topo-canvas .react-flow__handle {
+  opacity: 0;
+}
+.topo-canvas .react-flow__node:hover > * > .react-flow__handle.connectionindicator,
+.topo-canvas .react-flow__node.selected > * > .react-flow__handle.connectionindicator {
+  opacity: 1;
+}
+
+/* Légende */
+.topo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.topo-legend-item,
+.topo-legend-verify {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.topo-legend-item:hover,
+.topo-legend-verify:hover {
+  background: var(--surface-2);
+}
+.topo-legend-item:focus-visible,
+.topo-legend-verify:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.topo-legend-item[aria-pressed='false'] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.topo-legend-item[aria-pressed='false'] svg {
+  opacity: 0.35;
+}
+.topo-legend-frame {
+  fill: color-mix(in srgb, var(--edge) 14%, transparent);
+  stroke: var(--edge);
+  stroke-width: 2;
+}
+.topo-legend-verify {
+  margin-left: auto;
+  border-color: var(--warn);
+}
+.topo-legend-ask {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: #0f172a;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+/* Phrase « X branché sur Y » */
+.topo-phrase {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.topo-direction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.topo-direction .topo-phrase {
+  flex: 1 1 180px;
+}
+.topo-direction .small {
+  flex-basis: 100%;
+  margin: 0;
+}
