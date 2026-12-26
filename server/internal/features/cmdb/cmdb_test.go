@@ -65,3 +65,35 @@ func TestSoftwarePattern(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestInheritAttrs(t *testing.T) {
+	network := Class{Label: "Équipement réseau", Fields: []Field{
+		{Key: "device_type", Type: "select", Options: []string{"switch", "routeur", "autre"}},
+		{Key: "firmware", Type: "text"},
+	}}
+	kept, dropped := inheritAttrs(network, map[string]any{"device_type": "NAS", "firmware": "1.2", "cpu": "x"})
+	if len(kept) != 1 || kept["firmware"] != "1.2" {
+		t.Errorf("gardés : %v", kept)
+	}
+	if len(dropped) != 2 || dropped[0] != "cpu" || dropped[1] != "device_type" {
+		t.Errorf("abandonnés : %v", dropped)
+	}
+	if kept, _ := inheritAttrs(network, map[string]any{"device_type": "autre"}); kept["device_type"] != "autre" {
+		t.Errorf("un type commun aux deux classes doit rester : %v", kept)
+	}
+}
+
+func TestDeviceClass(t *testing.T) {
+	for _, c := range []struct{ typ, descr, cls, dev string }{
+		{"unknown", "", "", ""},
+		{"linux", "", "server", ""},
+		{"network", "RouterOS CCR", "network", "routeur"},
+		{"nas", "", "server", "NAS"},
+		{"printer", "", "peripheral", "imprimante"},
+		{"windows", "", "workstation", ""},
+	} {
+		if cls, dev := DeviceClass(c.typ, c.descr); cls != c.cls || dev != c.dev {
+			t.Errorf("DeviceClass(%q, %q) = %q, %q", c.typ, c.descr, cls, dev)
+		}
+	}
+}

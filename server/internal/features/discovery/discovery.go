@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/core"
 	"github.com/maxb1906/regie/server/internal/deps"
+	"github.com/maxb1906/regie/server/internal/features/cmdb"
 	"github.com/maxb1906/regie/server/internal/rbac"
 )
 
@@ -383,6 +385,64 @@ type Device struct {
 	SNMP       json.RawMessage `json:"snmp"`
 	FirstSeen  time.Time       `json:"first_seen"`
 	LastSeen   time.Time       `json:"last_seen"`
+	// Classe et type dans les mots de la CMDB : ceux du CI s'il existe (InCMDB),
+	// sinon ceux que la découverte propose. Vides : non identifié.
+	ClassID    string `json:"class_id"`
+	ClassLabel string `json:"class_label"`
+	ClassType  string `json:"class_type"`
+	InCMDB     bool   `json:"in_cmdb"`
+}
+
+// classify remplit la classe et le type CMDB des équipements.
+func (f *feature) classify(ctx context.Context, list []Device) error {
+	labels := map[string]string{}
+	rows, err := f.d.DB.Query(ctx, `SELECT id, label FROM cmdb_classes`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, label string
+		if err := rows.Scan(&id, &label); err != nil {
+			return err
+		}
+		labels[id] = label
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	known := map[string][2]string{}
+	cis, err := f.d.DB.Query(ctx, `SELECT device_id::text, class_id, coalesce(attrs->>'device_type','') FROM cis WHERE device_id IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	defer cis.Close()
+	for cis.Next() {
+		var id, cls, typ string
+		if err := cis.Scan(&id, &cls, &typ); err != nil {
+			return err
+		}
+		known[id] = [2]string{cls, typ}
+	}
+	if err := cis.Err(); err != nil {
+		return err
+	}
+	for i := range list {
+		d := &list[i]
+		if c, ok := known[d.ID]; ok {
+			d.ClassID, d.ClassType, d.InCMDB = c[0], c[1], true
+		} else {
+			var sn struct {
+				SysDescr string `json:"sys_descr"`
+			}
+			if d.SNMP != nil {
+				_ = json.Unmarshal(d.SNMP, &sn)
+			}
+			d.ClassID, d.ClassType = cmdb.DeviceClass(d.DeviceType, sn.SysDescr)
+		}
+		d.ClassLabel = labels[d.ClassID]
+	}
+	return nil
 }
 
 const deviceCols = `id::text, host(ip), mac, hostname, netbios, os_guess, device_type, open_ports, machine_id::text, snmp, first_seen, last_seen`
@@ -426,6 +486,18 @@ func (f *feature) listDevices(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, d)
 	}
+	if err := rows.Err(); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	if err := f.classify(r.Context(), out); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	// « none » : équipements non identifiés.
+	if v := q.Get("class"); v != "" {
+		out = slices.DeleteFunc(out, func(d Device) bool { return d.ClassID != v && !(v == "none" && d.ClassID == "") })
+	}
 	core.OK(w, out)
 }
 
@@ -435,7 +507,12 @@ func (f *feature) getDevice(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, r, err)
 		return
 	}
-	core.OK(w, d)
+	one := []Device{d}
+	if err := f.classify(r.Context(), one); err != nil {
+		core.Fail(w, r, err)
+		return
+	}
+	core.OK(w, one[0])
 }
 
 func (f *feature) deleteDevice(w http.ResponseWriter, r *http.Request) {
