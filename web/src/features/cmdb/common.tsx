@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { api } from '@/lib/api'
+import { useEffect, useRef, useState } from 'react'
+import { api, qs } from '@/lib/api'
 import { useApi } from '@/lib/hooks'
 import { Button, Check, Field, Input, Modal, Notice, Select, Textarea, useAction } from '@/components/ui'
 import { kindGroups, kindValue, parseKind, typeOptions, type KindClass } from './kind'
+import { relationEnds, suggestedDir, type Dir } from './trail'
 import { CIPicker, ciStatus, ContactPicker, criticality, relationLabels } from '@/components/itsm'
 
 export interface ClassField {
@@ -291,16 +292,48 @@ export function CIForm({ ci, onClose, onSaved, defaultClass, defaultType }: { ci
 }
 
 /** Ajout d'une relation depuis un CI. */
-export function RelationForm({ ciId, onClose, onSaved }: { ciId: string; onClose: () => void; onSaved: () => void }) {
+export function RelationForm({ ciId, ciName, onClose, onSaved }: { ciId: string; ciName: string; onClose: () => void; onSaved: () => void }) {
   const [type, setType] = useState('depends_on')
-  const [dir, setDir] = useState<'out' | 'in'>('out')
+  const [dir, setDir] = useState<Dir>('out')
+  // Sens choisi par l'utilisateur : une suggestion, même tardive, ne le change plus.
+  const chosen = useRef(false)
+  const [hint, setHint] = useState('')
   const [other, setOther] = useState<{ id: string; name: string } | null>(null)
-  const [ports, setPorts] = useState({ source_port: '', target_port: '' })
+  const [ports, setPorts] = useState({ local: '', remote: '' })
   const [note, setNote] = useState('')
   const { run, busy } = useAction()
-  const options = Object.entries(relationLabels).flatMap(([t, [fwd, back]]) =>
-    t === 'connected_to' ? [{ value: `${t}|out`, label: fwd }] : [{ value: `${t}|out`, label: fwd }, { value: `${t}|in`, label: back }],
-  )
+  const options = Object.entries(relationLabels).flatMap(([t, [fwd, back]]) => [{ value: `${t}|out`, label: fwd }, { value: `${t}|in`, label: back }])
+  const network = type === 'connected_to'
+  const otherId = other?.id
+
+  useEffect(() => {
+    setHint('')
+    if (!network || chosen.current) return
+    setDir('out')
+    if (!otherId) return
+    let live = true
+    const apply = (d: Dir | null, text: string) => {
+      if (!live || chosen.current) return
+      if (d) setDir(d)
+      setHint(text)
+    }
+    api
+      .get<{ upstream: string }>(`/api/cmdb/relations/direction${qs({ a: ciId, b: otherId })}`)
+      .then((r) => {
+        const d = suggestedDir(r?.upstream)
+        apply(d, d ? 'Sens proposé d’après le type des appareils.' : 'Sens impossible à déduire : vérifiez la phrase.')
+      })
+      .catch(() => apply(null, 'Aucune suggestion disponible : vérifiez la phrase.'))
+    return () => {
+      live = false
+    }
+  }, [network, ciId, otherId])
+
+  const chooseDir = (d: Dir) => {
+    chosen.current = true
+    setDir(d)
+    setHint('')
+  }
   return (
     <Modal
       title="Nouvelle relation"
@@ -313,11 +346,11 @@ export function RelationForm({ ciId, onClose, onSaved }: { ciId: string; onClose
           <Button
             variant="primary"
             busy={busy}
-            disabled={!other}
+            disabled={!other || busy}
             onClick={() =>
               run(async () => {
-                const [source_id, target_id] = dir === 'out' ? [ciId, other!.id] : [other!.id, ciId]
-                await api.post('/api/cmdb/relations', { type, source_id, target_id, ...ports, note })
+                const ends = relationEnds(ciId, other!.id, dir, network ? ports : { local: '', remote: '' })
+                await api.post('/api/cmdb/relations', { type, ...ends, note })
                 onSaved()
                 onClose()
               }, 'Relation ajoutée')
@@ -333,23 +366,49 @@ export function RelationForm({ ciId, onClose, onSaved }: { ciId: string; onClose
           <Select
             value={`${type}|${dir}`}
             onChange={(e) => {
-              const [t, d] = e.target.value.split('|')
+              const [t, d] = e.target.value.split('|') as [string, Dir]
+              // Arriver sur « branché sur », le sens par défaut, laisse la suggestion jouer.
+              if (t === 'connected_to' && (network || d === 'in')) chooseDir(d)
+              else {
+                chosen.current = false
+                setDir(d)
+              }
               setType(t)
-              setDir(d as 'out' | 'in')
             }}
             options={options}
           />
         </Field>
         <Field label="Autre CI">
-          <CIPicker value={other} onChange={setOther} exclude={[ciId]} />
+          <CIPicker
+            value={other}
+            onChange={(o) => {
+              setOther(o)
+              // Le port distant appartenait au CI retiré.
+              if (!o) setPorts((p) => ({ ...p, remote: '' }))
+            }}
+            exclude={[ciId]}
+          />
         </Field>
-        {type === 'connected_to' && (
+        {network && other && (
+          <div>
+            <div className="row">
+              <span role="status">
+                <strong>{dir === 'out' ? ciName : other.name}</strong> {relationLabels.connected_to[0]} <strong>{dir === 'out' ? other.name : ciName}</strong>
+              </span>
+              <Button type="button" icon="change" onClick={() => chooseDir(dir === 'out' ? 'in' : 'out')}>
+                Inverser
+              </Button>
+            </div>
+            {hint && <p className="muted small">{hint}</p>}
+          </div>
+        )}
+        {network && (
           <div className="grid-2">
-            <Field label="Port local">
-              <Input value={ports.source_port} onChange={(e) => setPorts({ ...ports, source_port: e.target.value })} placeholder="Gi1/0/1" />
+            <Field label="Port local" hint={ciName}>
+              <Input value={ports.local} onChange={(e) => setPorts({ ...ports, local: e.target.value })} placeholder="Gi1/0/1" />
             </Field>
-            <Field label="Port distant">
-              <Input value={ports.target_port} onChange={(e) => setPorts({ ...ports, target_port: e.target.value })} />
+            <Field label="Port distant" hint={other?.name}>
+              <Input value={ports.remote} onChange={(e) => setPorts({ ...ports, remote: e.target.value })} />
             </Field>
           </div>
         )}
