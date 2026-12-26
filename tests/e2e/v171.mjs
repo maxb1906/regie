@@ -78,8 +78,8 @@ INSERT INTO ci_relations(type, source_id, target_id, source_port, target_port, n
     (9,'inconnu','box','','',''),(10,'inconnu','pc','','','')) v(ord, a, b, sp, tp, note)
   JOIN cis a ON a.name = v.a JOIN cis b ON b.name = v.b;
 ${migSQL}`)
-const after = sql(`SET search_path=${MIG}; SELECT a.name||'>'||b.name||' '||source_port||'/'||target_port||CASE WHEN verify_dir THEN ' ?' ELSE '' END FROM ci_relations r
-  JOIN cis a ON a.id=source_id JOIN cis b ON b.id=target_id ORDER BY 1 COLLATE "C"`).split('\n')
+const after = sql(`SET search_path=${MIG}; SELECT x FROM (SELECT a.name||'>'||b.name||' '||source_port||'/'||target_port||CASE WHEN verify_dir THEN ' ?' ELSE '' END AS x FROM ci_relations r
+  JOIN cis a ON a.id=source_id JOIN cis b ON b.id=target_id ) t ORDER BY x COLLATE "C"`).split(/\r?\n/)
 same(after, ['inconnu>box / ?', 'nas>sw1 a/b', 'pc2>sw1 e0/Gi2', 'pc>inconnu /', 'pc>sw1 eth0/Gi1', 'srv>sw1 e1/Gi5', 'srv>sw1 e2/Gi6', 'sw1>sw2 1/2 ?'], 'migration : sens, doublons et câbles multiples')
 ok(sql(`SELECT count(*) FROM ${MIG}.ci_relations WHERE note='note gardée' AND source_port='e0'`) === '1', 'migration : la note du doublon est reprise')
 ok(Number(sql(`SELECT count(*) FROM ${MIG}.ci_history WHERE source='migration 1.7'`)) === 12, 'migration : historique des fiches', sql(`SELECT count(*) FROM ${MIG}.ci_history`))
