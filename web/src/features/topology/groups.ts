@@ -88,6 +88,19 @@ export function pickContainer(point: { x: number; y: number }, boxes: Box[], exc
 }
 
 /**
+ * Décalage à appliquer aux nœuds nouvellement disposés pour qu'aucun ne recouvre
+ * ceux que l'opérateur a déjà placés : tout le bloc passe dessous si besoin.
+ */
+export function clearOf(placed: Omit<Box, 'id'>[], fresh: Omit<Box, 'id'>[], gap = 40): { x: number; y: number } {
+  const hit = fresh.some((a) => placed.some((b) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap))
+  if (!hit) return { x: 0, y: 0 }
+  return {
+    x: Math.min(...placed.map((b) => b.x)) - Math.min(...fresh.map((b) => b.x)),
+    y: Math.max(...placed.map((b) => b.y + b.h)) + gap * 2 - Math.min(...fresh.map((b) => b.y)),
+  }
+}
+
+/**
  * Taille minimale d'un groupe pour contenir ses enfants (positions relatives),
  * avec une marge ; la taille actuelle n'est jamais réduite.
  */

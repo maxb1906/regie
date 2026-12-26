@@ -252,7 +252,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
         ]}
       />
       {tab === 'details' && (
-        <div className="grid-2">
+        <div className="grid-sheet">
           <Panel title="Identification">
             <KV
               items={[
@@ -263,7 +263,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
                 ['Numéro de série', ci.serial && <span className="mono">{ci.serial}</span>],
                 ['Étiquette', ci.asset_tag],
                 ['Adresse IP', ci.ip && <span className="mono">{ci.ip}</span>],
-                ['Adresses MAC', ci.macs?.length ? <span className="mono small">{ci.macs.join(', ')}</span> : null],
+                ['Adresses MAC', ci.macs?.length ? <span className="mono small">{ci.macs.map((m: string) => <div key={m}>{m}</div>)}</span> : null],
                 ['Baie', ci.rack_u ? `U${ci.rack_u}${ci.rack_height ? ` (${ci.rack_height} U)` : ''}` : null],
                 ['Dernière mise à jour auto.', ci.last_auto_at ? dateTime(ci.last_auto_at) : null],
               ]}

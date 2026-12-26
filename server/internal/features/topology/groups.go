@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/maxb1906/regie/server/internal/core"
+	"github.com/maxb1906/regie/server/internal/features/cmdb"
 )
 
 // CI-groupes (1.5.1) : un CI marqué « groupe » (topo_containers) s'affiche dans
@@ -181,9 +182,46 @@ func (f *feature) setContainer(w http.ResponseWriter, r *http.Request) {
 	core.OK(w, map[string]any{"ok": true})
 }
 
+// viewRelations : relations CMDB tracées dans chaque vue. Les relations
+// administratives (« couvert par », « fourni par ») n'y figurent pas.
+var viewRelations = map[string][]string{
+	"physical": {"hosts", "connected_to", "located_in"},
+	"logical":  {"hosts", "connected_to"},
+	"services": {"hosts", "depends_on", "connected_to", "installed_on", "located_in"},
+}
+
+// relatedCIs : CI en service reliés entre eux par une relation de ces types.
+func (f *feature) relatedCIs(ctx context.Context, types []string) ([]string, error) {
+	rows, err := f.d.DB.Query(ctx, `SELECT r.source_id::text, r.target_id::text FROM ci_relations r
+		JOIN cis a ON a.id=r.source_id JOIN cis b ON b.id=r.target_id
+		WHERE r.type = ANY($1) AND a.status <> 'retired' AND b.status <> 'retired'`, types)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var a, b string
+		if err := rows.Scan(&a, &b); err != nil {
+			return nil, err
+		}
+		ids = append(ids, a, b)
+	}
+	return ids, rows.Err()
+}
+
+// pairKey identifie deux CI sans tenir compte du sens.
+func pairKey(a, b string) string {
+	if a > b {
+		a, b = b, a
+	}
+	return a + "|" + b
+}
+
 // withRelations complète les arêtes avec les relations CMDB entre les CI déjà
-// présents : toutes celles de la vue des services, « héberge » ailleurs. Un CI
-// ajouté à la main ou sorti de son CI-groupe reste ainsi relié.
+// présents (types de viewRelations). Un CI ajouté à la main ou sorti de son
+// CI-groupe reste ainsi relié. « connecté à » s'efface devant un lien réseau
+// visible entre les deux mêmes CI : c'est la même connexion.
 func (f *feature) withRelations(ctx context.Context, kind string, nodes []*Node, edges []Edge) ([]Edge, error) {
 	ids := make([]string, 0, len(nodes))
 	for _, n := range nodes {
@@ -192,27 +230,29 @@ func (f *feature) withRelations(ctx context.Context, kind string, nodes []*Node,
 	if len(ids) < 2 {
 		return edges, nil
 	}
-	types := []string{"hosts"}
-	if kind == "services" {
-		types = []string{"hosts", "depends_on", "connected_to", "installed_on", "located_in"}
-	}
 	have := map[string]bool{}
+	linked := map[string]bool{}
 	for _, e := range edges {
 		have[e.ID] = true
+		if e.LinkID != "" && !e.Hidden {
+			linked[pairKey(e.Source, e.Target)] = true
+		}
 	}
-	rows, err := f.d.DB.Query(ctx, `SELECT id::text, source_id::text, target_id::text, type FROM ci_relations
-		WHERE source_id::text = ANY($1) AND target_id::text = ANY($1) AND type = ANY($2) ORDER BY id`, ids, types)
+	rows, err := f.d.DB.Query(ctx, `SELECT id::text, source_id::text, target_id::text, type, source_port, target_port, note FROM ci_relations
+		WHERE source_id::text = ANY($1) AND target_id::text = ANY($1) AND type = ANY($2) ORDER BY id`, ids, viewRelations[kind])
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	labels := map[string]string{"hosts": "héberge", "depends_on": "dépend de", "connected_to": "connecté à", "installed_on": "installé sur", "located_in": "situé dans"}
 	for rows.Next() {
 		var e Edge
-		if rows.Scan(&e.ID, &e.Source, &e.Target, &e.Kind) != nil || have[e.ID] {
+		if err := rows.Scan(&e.ID, &e.Source, &e.Target, &e.Kind, &e.SourcePort, &e.TargetPort, &e.Note); err != nil {
+			return nil, err
+		}
+		if have[e.ID] || (e.Kind == "connected_to" && linked[pairKey(e.Source, e.Target)]) {
 			continue
 		}
-		e.Label = labels[e.Kind]
+		e.Label = cmdb.RelationTypes[e.Kind][0]
 		have[e.ID] = true
 		edges = append(edges, e)
 	}

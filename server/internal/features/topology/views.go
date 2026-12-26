@@ -247,7 +247,8 @@ func (f *feature) getView(w http.ResponseWriter, r *http.Request) {
 	core.OK(w, out)
 }
 
-// physical : équipements collectés, CI reliés et liens (masqués compris, signalés).
+// physical : équipements collectés, CI reliés et liens (masqués compris, signalés),
+// plus les CI reliés dans la CMDB par une relation matérielle (1.6.5).
 func (f *feature) physical(ctx context.Context, site string) ([]*Node, []Edge, error) {
 	links, err := f.links(ctx, "")
 	if err != nil {
@@ -268,6 +269,11 @@ func (f *feature) physical(ctx context.Context, site string) ([]*Node, []Edge, e
 	for _, l := range links {
 		ids = append(ids, l.A, l.B)
 	}
+	related, err := f.relatedCIs(ctx, viewRelations["physical"])
+	if err != nil {
+		return nil, nil, err
+	}
+	ids = append(ids, related...)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
 	m, err := f.nodes(ctx, ids, site)
@@ -414,7 +420,8 @@ func (f *feature) logical(ctx context.Context, site string) ([]*Node, []Edge, ma
 	return all, edges, map[string]any{"vlans": vlans}, nil
 }
 
-// services : services métier et applications, et ce dont ils dépendent.
+// services : services métier et applications, et ce dont ils dépendent, plus les
+// CI qui dépendent l'un de l'autre sans qu'un service y mène (1.6.5).
 func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, error) {
 	type rel struct{ id, typ, src, dst string }
 	var rels []rel
@@ -444,6 +451,10 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 		}
 	}
 	rows.Close()
+	related, err := f.relatedCIs(ctx, []string{"depends_on", "installed_on"})
+	if err != nil {
+		return nil, nil, err
+	}
 	seen := map[string]int{}
 	queue := []string{}
 	for _, s := range start {
@@ -473,6 +484,11 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 			}
 		}
 	}
+	for _, id := range related {
+		if _, ok := seen[id]; !ok {
+			seen[id] = 0
+		}
+	}
 	ids := make([]string, 0, len(seen))
 	for id := range seen {
 		ids = append(ids, id)
@@ -481,14 +497,13 @@ func (f *feature) services(ctx context.Context, site string) ([]*Node, []Edge, e
 	if err != nil {
 		return nil, nil, err
 	}
-	labels := map[string]string{"hosts": "héberge", "depends_on": "dépend de", "connected_to": "connecté à", "installed_on": "installé sur", "located_in": "situé dans"}
 	edges := []Edge{}
 	for i := range used {
 		x := rels[i]
 		if m[x.src] == nil || m[x.dst] == nil {
 			continue
 		}
-		edges = append(edges, Edge{ID: x.id, Source: x.src, Target: x.dst, Kind: x.typ, Label: labels[x.typ]})
+		edges = append(edges, Edge{ID: x.id, Source: x.src, Target: x.dst, Kind: x.typ, Label: cmdb.RelationTypes[x.typ][0]})
 	}
 	slices.SortFunc(edges, func(a, b Edge) int { return strings.Compare(a.ID, b.ID) })
 	return sorted(m), edges, nil

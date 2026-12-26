@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { descendants, fitSize, parentsFirst, pickContainer, resolveParents } from './groups.ts'
+import { clearOf, descendants, fitSize, parentsFirst, pickContainer, resolveParents } from './groups.ts'
 
 test('le choix de l’opérateur l’emporte sur le parent du serveur', () => {
   const present = new Set(['a', 'b', 'z', 'host'])
@@ -49,4 +49,11 @@ test('le groupe le plus intérieur est choisi', () => {
 test('un groupe grandit pour contenir ses enfants, sans rétrécir', () => {
   assert.deepEqual(fitSize({ w: 100, h: 100 }, [{ x: 50, y: 40, w: 190, h: 64 }]), { w: 256, h: 120 })
   assert.deepEqual(fitSize({ w: 500, h: 400 }, [{ x: 0, y: 0, w: 10, h: 10 }]), { w: 500, h: 400 })
+})
+
+test('de nouveaux nœuds ne recouvrent pas ceux déjà placés', () => {
+  const placed = [{ x: 100, y: 50, w: 190, h: 64 }, { x: 400, y: 200, w: 190, h: 64 }]
+  assert.deepEqual(clearOf(placed, [{ x: 1000, y: 0, w: 190, h: 64 }]), { x: 0, y: 0 })
+  const fresh = [{ x: 90, y: 40, w: 190, h: 64 }, { x: 500, y: 300, w: 190, h: 64 }]
+  assert.deepEqual(clearOf(placed, fresh), { x: 10, y: 304 })
 })
