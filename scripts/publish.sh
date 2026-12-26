@@ -5,7 +5,8 @@
 #
 #   scripts/publish.sh 1.2.0 [--prerelease] [--notes FICHIER]
 #
-# Prérequis : arbre Git propre sur main, poussé ; gh connecté ; Go et Node ;
+# Prérequis : arbre Git propre sur main (ou sur la branche corrective fix/X.Y.Z
+# de la version publiée), poussé ; gh connecté ; Go et Node ;
 # clé privée de l'éditeur dans REGIE_RELEASE_KEY_FILE (défaut ~/.regie/release.key).
 # Notes : FICHIER, sinon docs/releases/<version>.md, sinon notes générées par GitHub.
 set -euo pipefail
@@ -29,9 +30,10 @@ die() { printf 'Erreur : %s\n' "$*" >&2; exit 1; }
 KEY="${REGIE_RELEASE_KEY_FILE:-$HOME/.regie/release.key}"
 [ -r "$KEY" ] || die "clé de l'éditeur introuvable ($KEY) : REGIE_RELEASE_KEY_FILE"
 [ -z "$(git status --porcelain)" ] || die "arbre Git non propre : commiter d'abord"
-[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "publier depuis main"
-git fetch -q origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "main n'est pas à jour sur origin (git push)"
+BR="$(git rev-parse --abbrev-ref HEAD)"
+[ "$BR" = main ] || [ "$BR" = "fix/$V" ] || die "publier depuis main ou fix/$V"
+git fetch -q origin "$BR"
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$BR")" ] || die "$BR n'est pas à jour sur origin (git push)"
 if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then die "l'étiquette v$V existe déjà"; fi
 
 PUB="$(sed -n 's/^const PublisherKey = "\(.*\)"$/\1/p' server/internal/selfupdate/publisher.go)"
