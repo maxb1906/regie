@@ -607,6 +607,8 @@ if (want('regles')) {
 
   // Action sur une machine : droits de la personne qui a publié.
   const mach = '11111111-1111-1111-1111-111111111111'
+  // Même machine que v141-seed.sql, créée ici si ces données ne sont pas chargées.
+  sql(`INSERT INTO machines(id, hostname, os, online) VALUES ('${mach}', 'lxc-test-deb13', 'linux', true) ON CONFLICT (id) DO NOTHING`)
   const s1 = await ticket({ title: 'Vider le cache du serveur', machine_ids: [mach] })
   t = await full(s1.id)
   const a1 = t.rule_runs.find((x) => x.key === 'script')
