@@ -158,7 +158,7 @@ func (f *feature) saveView(w http.ResponseWriter, r *http.Request) {
 // incidentTypes : types de tickets qui signalent une panne (créés par la supervision ou le portail).
 func (f *feature) incidentTypes() []string { return tc.Of(f.d).Current().IncidentTypes() }
 
-var nodeSQL = `SELECT c.id::text, c.name, c.class_id, `+cmdb.KindSQL("cl", "c")+`, cl.family, coalesce(c.attrs->>'device_type',''), c.ip, c.status, c.criticality,
+var nodeSQL = `SELECT c.id::text, c.name, c.class_id, ` + cmdb.KindSQL("cl", "c") + `, cl.family, coalesce(c.attrs->>'device_type',''), c.ip, c.status, c.criticality,
 	c.machine_id::text, m.online,
 	(SELECT count(*) FROM alerts al WHERE al.machine_id=c.machine_id AND al.state='open'),
 	(SELECT count(*) FROM ticket_cis tc JOIN tickets t ON t.id=tc.ticket_id WHERE tc.ci_id=c.id AND t.type = ANY($2::text[]) AND t.status_category NOT IN ('resolved','closed')),

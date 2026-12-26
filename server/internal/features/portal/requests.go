@@ -11,8 +11,8 @@ import (
 
 	"github.com/maxb1906/regie/server/internal/auth"
 	"github.com/maxb1906/regie/server/internal/core"
-	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 	"github.com/maxb1906/regie/server/internal/features/cmdb"
+	tc "github.com/maxb1906/regie/server/internal/features/ticketconfig"
 	"github.com/maxb1906/regie/server/internal/features/tickets"
 )
 

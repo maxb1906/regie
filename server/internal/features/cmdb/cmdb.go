@@ -217,7 +217,7 @@ type CI struct {
 // Ref formate le numéro d'un CI.
 func Ref(n int64) string { return fmt.Sprintf("CI-%06d", n) }
 
-var ciCols = `c.id::text, c.number, c.class_id, `+KindSQL("k", "c")+`, k.family, c.name, c.status, c.to_check, c.site_id::text, s.name,
+var ciCols = `c.id::text, c.number, c.class_id, ` + KindSQL("k", "c") + `, k.family, c.name, c.status, c.to_check, c.site_id::text, s.name,
 	c.owner_contact_id::text, ct.name, c.suggested_user, c.criticality, c.manufacturer, c.model, c.serial, c.asset_tag, c.ip, c.macs,
 	c.machine_id::text, c.device_id::text, c.machine_key, c.rack_u, c.rack_height, c.attrs, c.sources, c.description, c.last_auto_at,
 	c.created_at, c.updated_at, m.online, m.group_id::text,
