@@ -16,7 +16,6 @@ const upward: [string, string][] = [
   ['hosts', 'in'],
   ['installed_on', 'out'],
   ['connected_to', 'out'],
-  ['connected_to', 'in'],
   ['depends_on', 'out'],
   ['provided_by', 'out'],
   ['located_in', 'out'],
@@ -49,4 +48,18 @@ export function stepLabel(r: Rel): string {
     default:
       return r.label
   }
+}
+
+export type Dir = 'out' | 'in'
+
+/** Sens à proposer d'après l'API (a = CI affiché, b = l'autre), ou null si indécidable. */
+export function suggestedDir(upstream?: string): Dir | null {
+  return upstream === 'b' ? 'out' : upstream === 'a' ? 'in' : null
+}
+
+/** Source et cible à envoyer : les ports sont saisis par CI et suivent leur CI. */
+export function relationEnds(ciId: string, otherId: string, dir: Dir, ports: { local: string; remote: string }) {
+  return dir === 'out'
+    ? { source_id: ciId, target_id: otherId, source_port: ports.local, target_port: ports.remote }
+    : { source_id: otherId, target_id: ciId, source_port: ports.remote, target_port: ports.local }
 }
