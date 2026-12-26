@@ -30,7 +30,7 @@ import { CIPicker, CIStatus, Crit } from '@/components/itsm'
 import { autoLayout, NODE_H, NODE_W, type LayoutInput } from './layout'
 import { EdgeInfo } from './EdgeInfo'
 import { HighlightCtx, RoutesCtx, TopoEdge, type Highlight, type TopoEdgeData, type TopoLink } from './edges'
-import { focusSet, HEADER, isFramed, layerOf, oriented, routeEdges, type GraphEdge, type Rect } from './graph'
+import { focusSet, HEADER, isFramed, layerOf, oriented, routeEdges, storedHost, type GraphEdge, type Rect } from './graph'
 import { Legend, useLayers } from './Legend'
 import { ManualLink, RelationLink } from './LinkForms'
 import { clearOf, descendants, depths, fitSize, parentsFirst, pickContainer, resolveParents, type Box } from './groups'
@@ -324,7 +324,7 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
       const typeNow = new Map([...lastBox.current].map(([id, x]) => [id, x.type]))
       for (const n of data.nodes as any[]) {
         const framedNow = keep && (typeNow.get(n.id) === 'cigroup' || framed.current.has(n.id))
-        if (isFramed(n, { relayout: !!opts.relayout, framedNow, stored: data.layout.positions?.[n.id] })) framed.current.add(n.id)
+        if (isFramed(n, { relayout: !!opts.relayout, framedNow, stored: storedHost(n.id, data.nodes, data.layout.positions) })) framed.current.add(n.id)
         else framed.current.delete(n.id)
       }
       const boxes = new Set<string>(zones.map((z) => z.id))

@@ -66,6 +66,14 @@ export function isFramed(n: { container?: boolean; auto_container?: boolean }, c
   return ctx.relayout || ctx.framedNow || !ctx.stored || !!ctx.stored.w
 }
 
+/**
+ * Position enregistrée d'un hôte, pour isFramed. Un hôte arrivé après le
+ * rangement de ses invités compte comme déjà placé : l'encadrer les déplacerait.
+ */
+export function storedHost(id: string, nodes: { id: string; parent?: string }[], positions: Record<string, { w?: number }> = {}): { w?: number } | undefined {
+  return positions[id] ?? (nodes.some((n) => n.parent === id && positions[n.id]) ? {} : undefined)
+}
+
 // ---------- Tracés ----------
 
 export interface Rect {

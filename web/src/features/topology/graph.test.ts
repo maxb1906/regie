@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bendPath, defaultLayers, focusSet, HEADER, isFramed, layerOf, midpoint, oriented, portsOf, routeEdges, shortPort, type GraphEdge, type Rect } from './graph.ts'
+import { bendPath, defaultLayers, focusSet, HEADER, isFramed, storedHost, layerOf, midpoint, oriented, portsOf, routeEdges, shortPort, type GraphEdge, type Rect } from './graph.ts'
 
 const edge = (kind: string, extra: Partial<GraphEdge> = {}): GraphEdge => ({ id: 'e', source: 's', target: 't', kind, ...extra })
 
@@ -135,4 +135,13 @@ test('chemin coudé et milieu', () => {
 test('un nom de port long garde sa fin, qui le distingue', () => {
   assert.equal(shortPort('Gi1/0/24'), 'Gi1/0/24')
   assert.equal(shortPort('GigabitEthernet1/0/24'), '…rnet1/0/24')
+})
+
+test('un hôte ajouté après le rangement de ses invités ne les déplace pas', () => {
+  const nodes = [{ id: 'pve' }, { id: 'vm', parent: 'pve' }]
+  const host = { auto_container: true }
+  const ctx = { relayout: false, framedNow: false }
+  assert.equal(isFramed(host, { ...ctx, stored: storedHost('pve', nodes, { vm: {} }) }), false)
+  assert.equal(isFramed(host, { ...ctx, stored: storedHost('pve', nodes, {}) }), true)
+  assert.equal(isFramed(host, { ...ctx, stored: storedHost('pve', nodes, { pve: { w: 400 }, vm: {} }) }), true)
 })
