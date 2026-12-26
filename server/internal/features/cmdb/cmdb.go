@@ -47,7 +47,7 @@ var Criticalities = []string{"low", "medium", "high", "critical"}
 var RelationTypes = map[string][2]string{
 	"hosts":        {"héberge", "est hébergé par"},
 	"depends_on":   {"dépend de", "est requis par"},
-	"connected_to": {"connecté à", "connecté à"},
+	"connected_to": {"branché sur", "alimente en réseau"}, // la cible est l'amont
 	"installed_on": {"installé sur", "a installé"},
 	"covered_by":   {"couvert par", "couvre"},
 	"located_in":   {"situé dans", "contient"},
@@ -102,6 +102,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Get("/api/cmdb/cis/{id}", f.getCI)
 		r.Get("/api/cmdb/cis/{id}/history", f.history)
 		r.Get("/api/cmdb/cis/{id}/relations", f.relations)
+		r.Get("/api/cmdb/relations/direction", f.relationDirection)
 		r.Get("/api/cmdb/cis/{id}/impact", f.impact)
 		r.Get("/api/cmdb/cis/{id}/qr.png", f.qr)
 		r.Get("/api/cmdb/machines/{id}/ci", f.machineCI)
@@ -125,6 +126,7 @@ func register(r chi.Router, d *deps.Deps) {
 		r.Post("/api/cmdb/cis/{id}/contacts", f.addCIContact)
 		r.Delete("/api/cmdb/cis/{id}/contacts/{contact}", f.removeCIContact)
 		r.Post("/api/cmdb/relations", f.createRelation)
+		r.Put("/api/cmdb/relations/{id}", f.directRelation)
 		r.Delete("/api/cmdb/relations/{id}", f.deleteRelation)
 		r.Post("/api/cmdb/duplicates/{id}/merge", f.mergeDuplicate)
 		r.Post("/api/cmdb/duplicates/{id}/ignore", f.ignoreDuplicate)

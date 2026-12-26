@@ -597,6 +597,9 @@ func (f *feature) mergeDuplicate(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		if err := dropReversed(ctx, tx, keep); err != nil {
+			return err
+		}
 		if dropMachine != nil {
 			if _, err := tx.Exec(ctx, `UPDATE cis SET machine_id=$2 WHERE id=$1 AND machine_id IS NULL`, keep, *dropMachine); err != nil {
 				return err
