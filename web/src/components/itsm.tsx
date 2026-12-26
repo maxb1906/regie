@@ -51,7 +51,7 @@ export const criticality: Record<string, [Tone, string]> = {
 export const relationLabels: Record<string, [string, string]> = {
   hosts: ['héberge', 'est hébergé par'],
   depends_on: ['dépend de', 'est requis par'],
-  connected_to: ['connecté à', 'connecté à'],
+  connected_to: ['branché sur', 'alimente en réseau'],
   installed_on: ['installé sur', 'a installé'],
   covered_by: ['couvert par', 'couvre'],
   located_in: ['situé dans', 'contient'],
