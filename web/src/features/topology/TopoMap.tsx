@@ -29,7 +29,7 @@ import { useAuth } from '@/app/auth'
 import { Badge, Button, Check, ErrorBox, Field, IconButton, Input, KV, Loading, Modal, Notice, Select, useAction, useToast } from '@/components/ui'
 import { CIPicker, CIStatus, Crit, relationLabels } from '@/components/itsm'
 import { autoLayout, NODE_H, NODE_W, type LayoutInput } from './layout'
-import { descendants, depths, fitSize, parentsFirst, pickContainer, resolveParents, type Box } from './groups'
+import { clearOf, descendants, depths, fitSize, parentsFirst, pickContainer, resolveParents, type Box } from './groups'
 
 export type ViewKind = 'physical' | 'logical' | 'services'
 
@@ -194,6 +194,8 @@ const edgeStyle: Record<string, React.CSSProperties> = {
   gateway: { stroke: 'var(--warn)', strokeWidth: 1.5, strokeDasharray: '4 3' },
   depends_on: { stroke: 'var(--info)', strokeWidth: 1.5 },
   hosts: { stroke: 'var(--ok)', strokeWidth: 1.5 },
+  connected_to: { stroke: 'var(--accent)', strokeWidth: 1.5 },
+  located_in: { stroke: 'var(--muted)', strokeWidth: 1.2, strokeDasharray: '2 4' },
 }
 
 type XY = { x: number; y: number }
@@ -345,6 +347,16 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
           abs[id] = { x: a.x + pa.x, y: a.y + pa.y }
           if (a.w && a.h && typeOf(id) !== 'ci' && !stored[id]?.w) size[id] = { w: a.w, h: a.h }
         }
+        // Nouveaux venus sur un schéma déjà mis en forme : à côté, jamais par-dessus.
+        const boxOf = (id: string) => ({ ...abs[id], ...size[id] })
+        const roots = order.filter((id) => !parents[id])
+        const placed = roots.filter((id) => !misplaced.has(id)).map(boxOf)
+        const fresh = roots.filter((id) => misplaced.has(id))
+        if (placed.length && fresh.length) {
+          const d = clearOf(placed, fresh.map(boxOf))
+          const under = (id: string): boolean => misplaced.has(id) && (parents[id] ? under(parents[id]!) : true)
+          for (const id of order) if (under(id)) abs[id] = { x: abs[id].x + d.x, y: abs[id].y + d.y }
+        }
       }
       for (const id of order) abs[id] ??= { x: 0, y: 0 }
 
@@ -390,7 +402,7 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
           style: { ...(edgeStyle[e.manual ? 'manual' : e.kind] ?? { stroke: 'var(--muted)' }), ...(e.conflict ? { stroke: 'var(--bad)', strokeDasharray: '6 4' } : {}), ...(e.hidden ? { opacity: 0.35 } : {}) },
           labelStyle: { fontSize: 10, fill: 'var(--muted)' },
           labelBgStyle: { fill: 'var(--surface)' },
-          markerEnd: kind === 'services' ? { type: MarkerType.ArrowClosed } : undefined,
+          markerEnd: kind === 'services' || (!e.link_id && relationLabels[e.kind] && e.kind !== 'connected_to') ? { type: MarkerType.ArrowClosed } : undefined,
           data: { e },
         }))
 
@@ -665,10 +677,10 @@ function Editor({ kind, site }: { kind: ViewKind; site: string }) {
       {empty ? (
         <Notice>
           {kind === 'physical'
-            ? 'Aucun lien connu. Déclarez des équipements SNMP dans l’onglet « Équipements » puis lancez une collecte, ou ajoutez des CI au schéma (bouton « CI ») et reliez-les.'
+            ? 'Aucun lien connu. Reliez vos CI dans la CMDB (« connecté à », « héberge », « situé dans »), déclarez des équipements SNMP dans l’onglet « Équipements » puis lancez une collecte, ou ajoutez des CI au schéma (bouton « CI ») et reliez-les.'
             : kind === 'logical'
               ? 'Aucun sous-réseau connu : l’inventaire des machines alimente cette vue.'
-              : 'Aucun service métier : créez des CI « Service métier » ou « Application » reliés par « dépend de », ou ajoutez des CI au schéma.'}
+              : 'Aucun service métier : créez des CI « Service métier » ou « Application », reliez vos CI par « dépend de » ou « installé sur », ou ajoutez des CI au schéma.'}
         </Notice>
       ) : (
         <div className={`topo-canvas ${linkMode ? 'topo-linking' : ''}`}>

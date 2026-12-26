@@ -8,6 +8,11 @@ function yesNo(v: boolean | null | undefined, good = true) {
   return <Badge tone={v === good ? 'ok' : 'bad'}>{v ? 'Activé' : 'Désactivé'}</Badge>
 }
 
+/** Une valeur par ligne : une liste de comptes séparés par des virgules se coupe n’importe où. */
+function lines(v: string[] | null | undefined) {
+  return v?.length ? v.map((x) => <div key={x}>{x}</div>) : null
+}
+
 const encLabel: Record<string, [string, 'ok' | 'bad' | 'warn' | 'muted']> = {
   on: ['Chiffré', 'ok'],
   off: ['Non chiffré', 'bad'],
@@ -27,7 +32,7 @@ export default function Overview({ machine }: { machine: Machine }) {
   const enc = encLabel[sec.disk_encryption ?? 'unknown'] ?? encLabel.unknown
 
   return (
-    <div className="grid-2">
+    <div className="grid-sheet">
       <Panel title="Matériel">
         <KV
           items={[
@@ -51,7 +56,7 @@ export default function Overview({ machine }: { machine: Machine }) {
             ['Domaine', inv.domain],
             ['Installé le', date(os.install_date)],
             ['Démarré le', dateTime(os.boot_time)],
-            ['Sessions ouvertes', inv.logged_users?.join(', ')],
+            ['Sessions ouvertes', lines(inv.logged_users)],
             ['Inventaire du', dateTime(r.data.inventory_at)],
             ['Certificat agent valide jusqu’au', date(r.data.cert_not_after)],
           ]}
@@ -78,7 +83,7 @@ export default function Overview({ machine }: { machine: Machine }) {
             ['Chiffrement du disque', <Badge tone={enc[1]}>{enc[0]}</Badge>],
             ['Mises à jour automatiques', yesNo(sec.auto_update)],
             ['Redémarrage en attente', sec.pending_reboot ? <Badge tone="warn">Oui</Badge> : 'Non'],
-            ['Administrateurs locaux', inv.local_admins?.join(', ')],
+            ['Administrateurs locaux', lines(inv.local_admins)],
           ]}
         />
       </Panel>
@@ -99,8 +104,8 @@ export default function Overview({ machine }: { machine: Machine }) {
                 <td>
                   <span className="mono">{d.mount}</span> <span className="muted small">{d.fs_type}</span>
                 </td>
-                <td>{bytes(d.total_bytes)}</td>
-                <td>{bytes(d.free_bytes)}</td>
+                <td className="nowrap">{bytes(d.total_bytes)}</td>
+                <td className="nowrap">{bytes(d.free_bytes)}</td>
                 <td>
                   <Meter value={d.used_pct} warn={85} bad={95} />
                 </td>
@@ -110,7 +115,7 @@ export default function Overview({ machine }: { machine: Machine }) {
         </table>
       </div>
       </Panel>
-      <Panel title="Réseau">
+      <Panel title="Réseau" className="span-all">
         <div className="table-wrap">
         <table className="table table-dense">
           <thead>
@@ -124,7 +129,7 @@ export default function Overview({ machine }: { machine: Machine }) {
             {(inv.network ?? []).map((n: any) => (
               <tr key={n.name}>
                 <td>{n.name}</td>
-                <td className="mono cell-wrap">{n.ips?.length ? n.ips.map((ip: string) => <div key={ip}>{ip}</div>) : '—'}</td>
+                <td className="mono nowrap">{n.ips?.length ? n.ips.map((ip: string) => <div key={ip}>{ip}</div>) : '—'}</td>
                 <td className="mono nowrap">{n.mac || '—'}</td>
               </tr>
             ))}
