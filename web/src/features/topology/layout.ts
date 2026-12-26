@@ -20,7 +20,8 @@ export interface LayoutResult {
 }
 
 const GAP = 16
-const PAD_TOP = 42
+/** Place de l'en-tête d'un groupe (CI-groupe : 46 px). */
+const PAD_TOP = 58
 
 /** Calcule positions (relatives au parent) et tailles des groupes. */
 export async function autoLayout(nodes: LayoutInput[], edges: { source: string; target: string }[], direction: 'DOWN' | 'RIGHT' = 'DOWN', gap = { layers: 70, nodes: 40 }): Promise<LayoutResult> {
@@ -48,7 +49,7 @@ export async function autoLayout(nodes: LayoutInput[], edges: { source: string; 
     if (n.group || kids.length) {
       return {
         id: n.id,
-        layoutOptions: { 'elk.padding': '[top=42,left=16,bottom=16,right=16]', 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.spacing.nodeNode': '24' },
+        layoutOptions: { 'elk.padding': `[top=${PAD_TOP},left=16,bottom=16,right=16]`, 'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.spacing.nodeNode': '24' },
         children: kids.map(build),
       }
     }

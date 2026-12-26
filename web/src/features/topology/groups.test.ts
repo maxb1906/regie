@@ -57,3 +57,15 @@ test('de nouveaux nœuds ne recouvrent pas ceux déjà placés', () => {
   const fresh = [{ x: 90, y: 40, w: 190, h: 64 }, { x: 500, y: 300, w: 190, h: 64 }]
   assert.deepEqual(clearOf(placed, fresh), { x: 10, y: 304 })
 })
+
+test('un hôte non encadré n’est le parent de personne', () => {
+  const present = new Set(['host', 'vm', 'lxc', 'z'])
+  const frames = new Set(['z'])
+  const p = resolveParents({ vm: 'host', lxc: 'host' }, { lxc: 'z' }, present, frames)
+  assert.equal(p.vm, undefined)
+  assert.equal(p.lxc, 'z')
+  // Encadré, il reprend ses invités.
+  assert.equal(resolveParents({ vm: 'host' }, {}, present, new Set(['z', 'host'])).vm, 'host')
+  // Un ancien choix vers un hôte non encadré ne le transforme pas en boîte.
+  assert.equal(resolveParents({}, { vm: 'host' }, present, frames).vm, undefined)
+})

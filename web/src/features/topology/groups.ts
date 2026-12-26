@@ -12,13 +12,15 @@ export interface Box {
 /**
  * Parent effectif de chaque nœud : le choix de l'opérateur (overrides, "" = hors
  * groupe) l'emporte sur le parent calculé par le serveur (sous-réseau, CI-groupe).
- * Un parent absent de la vue, ou qui créerait une boucle, est ignoré.
+ * Un parent absent de la vue, ou qui créerait une boucle, est ignoré. `frames`
+ * (1.7) : seuls nœuds affichés comme une boîte ; un hôte non encadré n'est le
+ * parent de personne.
  */
-export function resolveParents(base: Record<string, string | undefined>, overrides: Record<string, string>, present: Set<string>): Record<string, string | undefined> {
+export function resolveParents(base: Record<string, string | undefined>, overrides: Record<string, string>, present: Set<string>, frames?: Set<string>): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {}
   for (const id of present) {
     const wanted = id in overrides ? overrides[id] || undefined : base[id]
-    out[id] = wanted && wanted !== id && present.has(wanted) ? wanted : undefined
+    out[id] = wanted && wanted !== id && present.has(wanted) && (!frames || frames.has(wanted)) ? wanted : undefined
   }
   // Boucles : on remonte ; si l'on revient sur soi, le lien est coupé.
   for (const id of present) {
