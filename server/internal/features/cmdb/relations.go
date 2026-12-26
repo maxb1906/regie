@@ -98,10 +98,10 @@ func (f *feature) relations(w http.ResponseWriter, r *http.Request) {
 // Relations : relations d'un CI dans les deux sens.
 func (s *Service) Relations(ctx context.Context, ciID string) ([]Relation, error) {
 	rows, err := s.d.DB.Query(ctx, `
-		SELECT r.id::text, r.type, 'out', o.id::text, o.number, o.name, o.class_id, k.label, o.status, r.source_port, r.target_port, r.note, r.created_by
+		SELECT r.id::text, r.type, 'out', o.id::text, o.number, o.name, o.class_id, `+KindSQL("k", "o")+`, o.status, r.source_port, r.target_port, r.note, r.created_by
 		  FROM ci_relations r JOIN cis o ON o.id=r.target_id JOIN cmdb_classes k ON k.id=o.class_id WHERE r.source_id=$1
 		UNION ALL
-		SELECT r.id::text, r.type, 'in', o.id::text, o.number, o.name, o.class_id, k.label, o.status, r.target_port, r.source_port, r.note, r.created_by
+		SELECT r.id::text, r.type, 'in', o.id::text, o.number, o.name, o.class_id, `+KindSQL("k", "o")+`, o.status, r.target_port, r.source_port, r.note, r.created_by
 		  FROM ci_relations r JOIN cis o ON o.id=r.source_id JOIN cmdb_classes k ON k.id=o.class_id WHERE r.target_id=$1`, ciID)
 	if err != nil {
 		return nil, err
@@ -305,7 +305,7 @@ func (s *Service) Impact(ctx context.Context, ciIDs []string) (Impact, error) {
 		ids = append(ids, id)
 	}
 	info := map[string]ImpactItem{}
-	rows, err = s.d.DB.Query(ctx, `SELECT c.id::text, c.number, c.name, c.class_id, k.label, k.family, c.criticality, c.machine_id::text
+	rows, err = s.d.DB.Query(ctx, `SELECT c.id::text, c.number, c.name, c.class_id, `+KindSQL("k", "c")+`, k.family, c.criticality, c.machine_id::text
 		FROM cis c JOIN cmdb_classes k ON k.id=c.class_id WHERE c.id::text = ANY($1) AND c.status <> 'retired'`, ids)
 	if err != nil {
 		return out, err

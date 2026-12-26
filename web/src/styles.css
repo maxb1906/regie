@@ -3272,3 +3272,8 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Libellé de classe : toujours sur une ligne. */
+.nowrap {
+  white-space: nowrap;
+}

@@ -352,7 +352,7 @@ type TicketCI struct {
 
 func (f *feature) ticketCIs(ctx context.Context, ticketID string) []TicketCI {
 	out := []TicketCI{}
-	rows, err := f.d.DB.Query(ctx, `SELECT c.id::text, c.number, c.name, c.class_id, k.label, c.machine_id::text, m.online, m.os, c.criticality
+	rows, err := f.d.DB.Query(ctx, `SELECT c.id::text, c.number, c.name, c.class_id, `+cmdb.KindSQL("k", "c")+`, c.machine_id::text, m.online, m.os, c.criticality
 		FROM ticket_cis tc JOIN cis c ON c.id=tc.ci_id JOIN cmdb_classes k ON k.id=c.class_id LEFT JOIN machines m ON m.id=c.machine_id
 		WHERE tc.ticket_id=$1 ORDER BY c.name`, ticketID)
 	if err != nil {

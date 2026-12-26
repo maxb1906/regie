@@ -9,7 +9,7 @@ import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
 import { Badge, Button, Confirm, Empty, ErrorBox, IconButton, KV, Loading, Modal, PageHeader, Panel, Tabs, useAction } from '@/components/ui'
 import { CILink, CIStatus, ContactPicker, Crit, Priority, TicketStatus, TicketType } from '@/components/itsm'
-import { CIForm, classType, RelationForm } from './common'
+import { CIForm, RelationForm } from './common'
 
 function fmtAttr(v: any, type: string) {
   if (v == null || v === '') return '—'
@@ -178,8 +178,8 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
           }
           subtitle={
             <>
-              <Link className="link" to={`/cmdb?class=${ci.class_id}`}>
-                {classType(ci.class_label, ci.attrs?.device_type)}
+              <Link className="link" to={`/cmdb${qs({ class: ci.class_id, type: ci.attrs?.device_type === 'autre' ? '' : ci.attrs?.device_type })}`}>
+                {ci.class_label}
               </Link>{' '}
               · <CIStatus s={ci.status} /> <Crit c={ci.criticality} /> {ci.to_check && <Badge tone="warn">à vérifier</Badge>}
             </>
@@ -210,7 +210,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
       ) : (
         <div className="row">
           <Link className="link" to={`/cmdb/ci/${ci.id}`}>
-            {ci.ref} · {classType(ci.class_label, ci.attrs?.device_type)}
+            {ci.ref} · {ci.class_label}
           </Link>
           <CIStatus s={ci.status} /> <Crit c={ci.criticality} />
           <span className="spacer" />
@@ -276,7 +276,7 @@ export function CIView({ id, embedded }: { id: string; embedded?: boolean }) {
                 <p className="muted">Cette classe n’a pas de champ propre.</p>
               ) : (
                 <KV
-                  items={(cls.fields as any[]).map((f) => [
+                  items={(cls.fields as any[]).filter((f) => !(f.key === 'device_type' && f.options)).map((f) => [
                     <>
                       {f.label}
                       {ci.sources?.[f.key]?.startsWith('auto') && <span className="muted small"> · auto</span>}

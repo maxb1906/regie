@@ -5,17 +5,18 @@ import { useApi, useDebounced } from '@/lib/hooks'
 import { bytes, dateTime, duration } from '@/lib/format'
 import { useAuth } from '@/app/auth'
 import { DataTable } from '@/components/DataTable'
-import { AddDevice, classType, type CIClass } from '@/features/cmdb/common'
+import { AddDevice, KindFilter, type CIClass } from '@/features/cmdb/common'
+import { parseKind } from '@/features/cmdb/kind'
 import { Badge, Button, Check, Confirm, ErrorBox, Field, IconButton, Input, KV, Modal, Notice, PageHeader, Panel, SearchBox, Select, Tabs, Textarea, useAction, type Tone } from '@/components/ui'
 
-/** Classe et type CMDB : ceux du CI, sinon ceux reconnus par le scan. */
-const kind = (d: any) => (d.class_id ? classType(d.class_label, d.class_type) : 'Non identifié')
+/** Classe CMDB : celle du CI, sinon celle reconnue par le scan. */
+const kind = (d: any) => d.class_label || 'Non identifié'
 
 const hardware = [
-  { id: 'workstation', label: 'Poste de travail' },
-  { id: 'server', label: 'Serveur' },
-  { id: 'network', label: 'Équipement réseau' },
-  { id: 'peripheral', label: 'Périphérique' },
+  { id: 'workstation', label: 'Poste de travail', family: 'materiel', fields: [] },
+  { id: 'server', label: 'Serveur', family: 'materiel', fields: [] },
+  { id: 'network', label: 'Équipement réseau', family: 'materiel', fields: [] },
+  { id: 'peripheral', label: 'Périphérique', family: 'materiel', fields: [] },
 ]
 
 const statusTone: Record<string, [Tone, string]> = {
@@ -243,7 +244,7 @@ function Devices() {
   const [push, setPush] = useState<any>(null)
   const [del, setDel] = useState<any>(null)
   const [add, setAdd] = useState<any>(null)
-  const r = useApi<any[]>(`/api/discovery/devices${qs({ q: dq, class: cls, managed })}`, { interval: 30000 })
+  const r = useApi<any[]>(`/api/discovery/devices${qs({ q: dq, class: parseKind(cls).classId, class_type: parseKind(cls).type, managed })}`, { interval: 30000 })
   const inCmdb = useApi<{ device_id: string; ci_id: string; ref: string; name: string }[]>(can('cmdb.read') ? '/api/cmdb/device-cis' : null)
   // Libellés de la CMDB (modifiables) si le compte peut la lire, sinon ceux livrés.
   const cmdbClasses = useApi<CIClass[]>(can('cmdb.read') ? '/api/cmdb/classes' : null)
@@ -253,7 +254,7 @@ function Devices() {
     <Panel flush>
       <div className="panel-body toolbar">
         <SearchBox value={q} onChange={setQ} placeholder="IP, nom, MAC, système" />
-        <Select aria-label="Classe" style={{ width: 'auto' }} value={cls} onChange={(e) => setCls(e.target.value)} options={[{ value: '', label: 'Toutes classes' }, ...classes.map((c) => ({ value: c.id, label: c.label })), { value: 'none', label: 'Non identifié' }]} />
+        <KindFilter classes={classes} value={cls} onChange={setCls} extra={{ value: 'none|', label: 'Non identifié' }} />
         <Select
           aria-label="Agent"
           style={{ width: 'auto' }}
@@ -290,12 +291,7 @@ function Devices() {
             key: 'class_label',
             label: 'Classe',
             sortable: true,
-            render: (d) => (
-              <span className={d.class_id ? undefined : 'muted'}>
-                {d.class_label || 'Non identifié'}
-                {d.class_type && <div className="cell-sub">{d.class_type}</div>}
-              </span>
-            ),
+            render: (d) => <span className={`nowrap ${d.class_id ? '' : 'muted'}`}>{kind(d)}</span>,
           },
           { key: 'os_guess', label: 'Système estimé', render: (d) => <span className="small">{d.os_guess}</span> },
           { key: 'ports', label: 'Ports', render: (d) => <span className="mono small">{(d.open_ports ?? []).slice(0, 6).join(' ')}</span> },

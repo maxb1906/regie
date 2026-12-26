@@ -440,7 +440,9 @@ func (f *feature) classify(ctx context.Context, list []Device) error {
 			}
 			d.ClassID, d.ClassType = cmdb.DeviceClass(d.DeviceType, sn.SysDescr)
 		}
-		d.ClassLabel = labels[d.ClassID]
+		if d.ClassID != "" {
+			d.ClassLabel = cmdb.KindLabel(labels[d.ClassID], d.ClassType)
+		}
 	}
 	return nil
 }
@@ -497,6 +499,9 @@ func (f *feature) listDevices(w http.ResponseWriter, r *http.Request) {
 	// « none » : équipements non identifiés.
 	if v := q.Get("class"); v != "" {
 		out = slices.DeleteFunc(out, func(d Device) bool { return d.ClassID != v && !(v == "none" && d.ClassID == "") })
+	}
+	if v := q.Get("class_type"); v != "" {
+		out = slices.DeleteFunc(out, func(d Device) bool { return d.ClassType != v })
 	}
 	core.OK(w, out)
 }

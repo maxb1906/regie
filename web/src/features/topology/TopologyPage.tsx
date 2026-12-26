@@ -190,7 +190,7 @@ function Devices() {
             rowKey={(c) => c.id}
             columns={[
               { key: 'name', label: 'CI', render: (c) => <CILink id={c.id} name={c.name} /> },
-              { key: 'device_type', label: 'Type' },
+              { key: 'class_label', label: 'Classe' },
               { key: 'ip', label: 'IP', render: (c) => <span className="mono small">{c.ip}</span> },
               {
                 key: 'act',

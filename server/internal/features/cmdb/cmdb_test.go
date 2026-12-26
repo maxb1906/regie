@@ -97,3 +97,14 @@ func TestDeviceClass(t *testing.T) {
 		}
 	}
 }
+
+func TestKindLabel(t *testing.T) {
+	for _, c := range [][3]string{
+		{"Serveur", "NAS", "NAS"}, {"Serveur", "", "Serveur"}, {"Périphérique", "autre", "Périphérique"},
+		{"Périphérique", "écran", "Écran"}, {"Poste de travail", "portable", "PC portable"}, {"Équipement réseau", "modem/ONT", "Modem/ONT"},
+	} {
+		if got := KindLabel(c[0], c[1]); got != c[2] {
+			t.Errorf("KindLabel(%q, %q) = %q, attendu %q", c[0], c[1], got, c[2])
+		}
+	}
+}

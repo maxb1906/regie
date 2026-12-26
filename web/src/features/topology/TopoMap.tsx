@@ -774,7 +774,6 @@ function NodeInfo({ n, kind, hidden, editable, linkable, onToggleHidden, onToggl
       <KV
         items={[
           ['Classe', n.class_label ?? (n.kind === 'subnet' ? 'Sous-réseau' : n.kind === 'gateway' ? 'Passerelle' : '—')],
-          ['Type', n.device_type],
           ['Adresse IP', n.ip && <span className="mono">{n.ip}</span>],
           ['Alertes actives', n.alerts || '0'],
           ['Incidents ouverts', n.incidents || '0'],

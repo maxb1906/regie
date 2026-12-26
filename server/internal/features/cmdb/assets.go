@@ -146,7 +146,7 @@ type ExpiringItem struct {
 
 func (f *feature) expiringItems(ctx context.Context, days int) ([]ExpiringItem, error) {
 	rows, err := f.d.DB.Query(ctx, `
-		SELECT c.id::text, c.number, c.name, c.class_id, k.label, d.kind, d.end_date,
+		SELECT c.id::text, c.number, c.name, c.class_id, `+KindSQL("k", "c")+`, d.kind, d.end_date,
 		  coalesce((SELECT s.name FROM ci_relations r JOIN cis s ON s.id=r.target_id WHERE r.source_id=c.id AND r.type='provided_by' LIMIT 1), '')
 		FROM cis c JOIN cmdb_classes k ON k.id=c.class_id,
 		LATERAL (SELECT CASE WHEN c.class_id='contract' THEN 'contrat' WHEN c.class_id='license' THEN 'licence' ELSE 'garantie' END AS kind,
