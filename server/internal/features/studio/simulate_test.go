@@ -138,7 +138,7 @@ func TestDependencyEdge(t *testing.T) {
 func TestSimulatePowerSources(t *testing.T) {
 	s := Scene{
 		Devices: []Device{sdev("pdu1", "peripheral", "", FormPDU), sdev("pdu2", "peripheral", "", FormPDU),
-			sdev("srv", "server", "", FormServer), sdev("nas", "peripheral", "NAS", FormNAS)},
+			sdev("srv", "server", "", FormServer), sdev("nas", "server", "NAS", FormNAS)},
 		Cables: []Cable{spow("p1", "pdu1", "srv"), spow("p2", "pdu2", "srv"), spow("p3", "pdu1", "nas")},
 	}
 	r := simulate(s, nil, nil, offDevices("pdu1"))
@@ -161,7 +161,7 @@ func TestSimulatePowerSources(t *testing.T) {
 // Sans source déclarée, jamais perdu par l'alimentation, et signalé.
 func TestSimulateNoDeclaredSource(t *testing.T) {
 	s := Scene{
-		Devices: []Device{sdev("pc", "workstation", "", FormTower), sdev("pdu", "peripheral", "", FormPDU), sdev("nas", "peripheral", "NAS", FormNAS)},
+		Devices: []Device{sdev("pc", "workstation", "", FormTower), sdev("pdu", "peripheral", "", FormPDU), sdev("nas", "server", "NAS", FormNAS)},
 		Cables:  []Cable{spow("p1", "pdu", "nas")},
 	}
 	r := simulate(s, nil, nil, SimulationInput{Mains: true})
@@ -185,7 +185,7 @@ func TestSimulateMains(t *testing.T) {
 	ups.BatteryWh = ip(500)
 	s := Scene{
 		Devices: []Device{sdev("mur", "peripheral", "", FormPDU), ups, sdev("srv", "server", "", FormServer),
-			sdev("pdu2", "peripheral", "", FormPDU), sdev("nas", "peripheral", "NAS", FormNAS)},
+			sdev("pdu2", "peripheral", "", FormPDU), sdev("nas", "server", "NAS", FormNAS)},
 		Cables: []Cable{spow("p1", "mur", "ups"), spow("p2", "ups", "srv"), spow("p3", "pdu2", "nas")},
 	}
 	r := simulate(s, nil, nil, SimulationInput{Mains: true})
@@ -236,7 +236,7 @@ func TestSimulateUPSRuntime(t *testing.T) {
 	ups.BatteryWh, ups.CapacityW = ip(600), ip(1000)
 	srv := sdev("srv", "server", "", FormServer)
 	srv.PowerW = ip(300)
-	nas := sdev("nas", "peripheral", "NAS", FormNAS)
+	nas := sdev("nas", "server", "NAS", FormNAS)
 	nas.PowerW = ip(100)
 	sw := sdev("sw", "network", "switch", FormSwitch)
 	sw.PowerW = ip(35)

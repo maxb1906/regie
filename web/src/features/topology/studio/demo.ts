@@ -39,7 +39,7 @@ const devices: StudioDevice[] = [
     },
   }),
   device({
-    ...peripheral, id: 'nas', label: 'NAS-01', device_type: 'NAS', ip: '192.0.2.10', criticality: 'high', alerts: 1,
+    class_id: 'server', class_label: 'Serveur', id: 'nas', label: 'NAS-01', device_type: 'NAS', ip: '192.0.2.10', criticality: 'high', alerts: 1,
     placement: { zone: 'rack', rack_id: 'rack', u: 4, height: 2 }, power_w: 45,
     face: {
       form: 'nas', bays: 8, source: 'deduced',

@@ -108,24 +108,35 @@ func deduceFace(classID, deviceType string, ports int) FaceSpec {
 
 	switch classID {
 	case "server":
+		if deviceType == "NAS" {
+			f.Form, f.Bays = FormNAS, nasBays
+			prefix, label, count = "lan", "LAN ", or(2)
+			break
+		}
 		f.Form, f.Bays, inputs = FormServer, serverBays, 2
 		eth(2)
 	case "workstation":
 		f.Form = FormTower
+		if deviceType == "mini PC" {
+			f.Form = FormMini
+		}
 		eth(1)
 	case "network":
 		switch deviceType {
 		case "switch":
 			f.Form = FormSwitch
-		case "routeur", "box opérateur", "pare-feu":
+		case "routeur", "box opérateur", "pare-feu", "modem/ONT", "point d'accès 4G/5G", "passerelle VPN":
 			f.Form = FormRouter
-			if deviceType == "pare-feu" {
+			if deviceType == "pare-feu" || deviceType == "passerelle VPN" {
 				f.Form = FormFirewall
 			}
 			// Le nombre saisi compte tous les ports, WAN compris.
 			wan = true
 			prefix, label, count = "lan", "LAN ", or(5)-1
-		case "borne Wi-Fi":
+		case "panneau de brassage":
+			// Passif : aucune alimentation, et aucun port inventé.
+			f.Form, inputs = FormPatch, 0
+		case "borne Wi-Fi", "répéteur Wi-Fi":
 			f.Form = FormAP
 			eth(1)
 		case "lien WAN":
@@ -143,9 +154,6 @@ func deduceFace(classID, deviceType string, ports int) FaceSpec {
 			eth(1)
 		case "onduleur":
 			f.Form, count = FormUPS, 0
-		case "NAS":
-			f.Form, f.Bays = FormNAS, nasBays
-			prefix, label, count = "lan", "LAN ", or(2)
 		case "écran":
 			count = 0
 		default:

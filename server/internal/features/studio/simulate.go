@@ -217,7 +217,7 @@ func newSimScene(s Scene, infos []ciInfo) *simScene {
 	return g
 }
 
-// networkExits : box opérateur et liens WAN ; à défaut, routeurs et pare-feu.
+// networkExits : box opérateur, modems, accès 4G/5G et liens WAN ; à défaut, routeurs et pare-feu.
 func networkExits(devices []*Device) []string {
 	var wan, routers []string
 	for _, d := range devices {
@@ -225,7 +225,7 @@ func networkExits(devices []*Device) []string {
 			continue
 		}
 		switch {
-		case d.DeviceType == "box opérateur" || d.DeviceType == "lien WAN":
+		case slices.Contains([]string{"box opérateur", "lien WAN", "modem/ONT", "point d'accès 4G/5G"}, d.DeviceType):
 			wan = append(wan, d.ID)
 		case d.DeviceType == "routeur" || d.DeviceType == "pare-feu" || d.Face.Form == FormRouter || d.Face.Form == FormFirewall:
 			routers = append(routers, d.ID)

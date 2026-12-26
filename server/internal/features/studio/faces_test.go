@@ -35,7 +35,12 @@ func TestDeduceFace(t *testing.T) {
 		{"server", "", 0, FormServer, []string{"eth1", "eth2"}, 2, 0},
 		{"workstation", "", 0, FormTower, []string{"eth1"}, 1, 0},
 		{"peripheral", "imprimante", 0, FormPrinter, []string{"eth1"}, 1, 0},
-		{"peripheral", "NAS", 0, FormNAS, []string{"lan1", "lan2"}, 1, 0},
+		{"network", "modem/ONT", 2, FormRouter, []string{"lan1", "wan"}, 1, 0},
+		{"network", "passerelle VPN", 1, FormFirewall, []string{"wan"}, 1, 0},
+		{"network", "répéteur Wi-Fi", 0, FormAP, []string{"eth1"}, 1, 0},
+		{"network", "panneau de brassage", 2, FormPatch, []string{"1", "2"}, 0, 0},
+		{"workstation", "mini PC", 0, FormMini, []string{"eth1"}, 1, 0},
+		{"server", "NAS", 0, FormNAS, []string{"lan1", "lan2"}, 1, 0},
 		{"peripheral", "onduleur", 0, FormUPS, []string{}, 1, 6},
 		{"peripheral", "écran", 0, FormGeneric, []string{}, 1, 0},
 	} {
